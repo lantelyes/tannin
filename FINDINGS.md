@@ -797,3 +797,55 @@ way it loads was picked from a live page of options (1D tinted tiles, 2B fade to
 **Not done:** the fade was recorded in dark only, which is how this Mac is set; light was compared in still
 pictures. A first click on Pause did nothing; by the photographs' times it landed as the engine finished and was being
 unpacked, where Pause is dimmed, but that was not looked at more closely. Add Steam Play was not pressed. A second Mac.
+
+## 2026-12-05: NotProton 1.2.9, winecx 4.8.11 and Wine 11.23 (branch `upgrade-0.8`, for 0.8.0)
+
+What moved: NotProton 1.2.6 to 1.2.9; winecx-gptk 4.8.3 to 4.8.11 as "Wine 11.19" under the same names; and
+Wine 11.23 (dappermint's 4.9.0) added as what setup installs on a new Mac. Wine 11.17 stays. The plan and
+every answer the user gave are in `~/.claude/plans/make-me-s-plan-velvet-ember-of-723400e0-78a3-4c05-9069-e8e7cc93dc17.md`.
+
+- **Why NotProton.** Its 1.2.7 notes say 1.2.6 crashes Steam at startup on Steam beta build 1795048523 and
+  would not work there without the crash either. On this day Valve's stable Mac build was still 1794536281
+  (what Tannin had been tried on) and the beta was 1796257707. Valve's files that Tannin pins are the same in
+  1.2.9's manifest and are still served. The payload has the same layout plus `bridge/npload.so`, which only
+  the FEX detours load; Tannin does not stage it.
+- **The patches.** See `Tools/ntdll-patch/UPSTREAM.md`. The refreshed tools rebuild the 4.8.3 and 4.7.3
+  patches byte for byte. 4.8.11 takes 4.8.3's two detours unchanged. 4.9.0 needed new ones, and its 32-bit
+  patch adds a section, so that file grows. A test applies all eight recipes to the real engine files and
+  gets the pinned hashes (`TANNIN_NTDLL_SAMPLES=<folder of unpacked engines> swift test`).
+- **Wine's own programs on the new runners.** In a scratch home, with each runner's `bin/wine` and a throwaway
+  prefix: `wineboot --init` exits 0 with no access violation and no Mono error in its log; `cmd /c ver` and
+  `C:\windows\syswow64\cmd.exe /c ver` both print `Microsoft Windows 10.0.19045`; the prefix's `system32` and
+  `syswow64` ntdll are the patched files (for 11.23: `03c22b68…c910` and the grown `f708e6e7…2704`; for 11.19 on
+  4.8.11: `384510c3…a0bc` and `dec62ff4…43c3`). `wine --version` reports `wine-11.23` and `wine-11.19`.
+- **An install that is behind keeps working.** A Mac with `Engines/winecx-4.8.3` and no note of its bridge
+  version is read as Wine 11.19 on 4.8.3 with NotProton 1.2.6: its paths, its patch pins and its record all
+  follow what is on disk, setup reads as done, and the Steam Play page offers one row, Update Steam Play.
+- **Update Steam Play, run for real three ways** (`TANNIN_E2E_SETUP=1 swift test --filter SetupFromScratch`,
+  with `TANNIN_E2E_DOWNLOADS` naming a folder of the engine downloads):
+  1. From nothing: Wine 11.23 unpacked, NotProton 1.2.9 fetched from GitHub with progress, runner verified
+     with and without D3DMetal, then Wine 11.19 and 11.17 installed beside it, all three sound, 11.23 the default.
+  2. An install put together from the 4.8.3 and 1.2.6 downloads as Tannin 0.7 left it. With a file put where
+     the new patched ntdll has to go, the update fails late and leaves the engine, the bridge, the runner's two
+     ntdll hashes, the layer files and the tools list exactly as they were. Run again without the obstacle it
+     ends on 4.8.11 and 1.2.9 with the same tool and launch-option names, and nothing of the earlier releases
+     is left.
+  3. A clone of this Mac's own install (made by Tannin 0.6.0: 4.8.3, 1.2.6, D3DMetal 4.0b3, Steam Play on)
+     together with a copy of its Steam.app. After the update on the copy: both runners sound, D3DMetal back in
+     the runner, the add-on inside the copy of Steam replaced and that Steam's signature valid, the record
+     reading bridge 1.2.9 and add-on 1.2.9. The real install's add-on, Info.plist, record, tools list and
+     bridge hashed the same before and after, and the real Steam kept running throughout.
+- **The command line tool in a scratch home.** `TANNIN_HOME` and `TANNIN_STEAM_APP` now apply to `tannin` too.
+  With them set, `engine install`, `kit install`, `runner build`, `engine add 11.19` and `steam enable --yes`
+  brought a bare home to all five setup steps done, against Valve's own Steam.app from the pinned bundle (which
+  ended ad-hoc signed and valid). A Steam.app that is not the one in Applications never has Steam quit, its
+  permissions reset or itself registered with macOS on its behalf; the real Steam was running during this and
+  its signature and Info.plist did not change.
+- 128 tests pass (thirteen new, three of them the real-download runs above).
+
+**Not done, by the user's choice:** no game was started by me on any of this; the user tries the games with a
+build from this branch on their real install before any release. Nothing was tried on the Steam beta.
+**Not known:** whether the add-on's launch script rebuilds a game's per-game runner copy after the engine
+build changes under the same names (the rehearsal copies had no game started afterwards); whether macOS keeps
+Tannin's App Management permission across a Tannin update on another Mac. If it does not, Update Steam Play
+stops with the "macOS blocked Tannin" message before it changes anything.

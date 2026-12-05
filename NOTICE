@@ -13,12 +13,14 @@ checks each against a pinned SHA-256, and redistributes none of it:
   one of them, shim32.S, carries a two-line correction of Tannin's (see UPSTREAM.md there).
   The per-game graphics layers use the add-on's own runner variants and plugins.
 
-- winecx-gptk (https://github.com/frankea/winecx-gptk, from https://github.com/dappermint/winecx-gptk).
-  A build of Wine from CodeWeavers' published CrossOver sources. Wine is LGPL-2.1-or-later.
-  The same download carries the graphics layers Tannin offers beside Apple's:
+- winecx-gptk (https://github.com/dappermint/winecx-gptk for Wine 11.23 and 11.17, and
+  https://github.com/frankea/winecx-gptk, which builds from it, for Wine 11.19).
+  Builds of Wine from CodeWeavers' published CrossOver sources. Wine is LGPL-2.1-or-later.
+  Each download carries the graphics layers Tannin offers beside Apple's, and one library Wine uses:
   DXMT (https://github.com/3Shain/dxmt), zlib license;
   DXVK (https://github.com/doitsujin/dxvk, in Gcenx's macOS build), zlib license;
-  MoltenVK (https://github.com/KhronosGroup/MoltenVK), Apache-2.0.
+  MoltenVK (https://github.com/KhronosGroup/MoltenVK), Apache-2.0;
+  SDL2 (https://www.libsdl.org), zlib license.
   Tannin changes none of them. It marks DXMT's three files so that Wine loads them from its own folders.
 
 - Steam client files, from Valve's own download servers. Copyright Valve Corporation.

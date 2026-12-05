@@ -113,8 +113,8 @@ original Steam.
 
 ## Wine versions
 
-Tannin installs the latest Wine version it's been tested with. **Engines & Renderers** also lists the
-previous version, which you can install alongside it. Each game's page has a **Wine Version** pop-up
+Tannin sets up a new Mac with the latest Wine version it's been tested with. **Engines & Renderers**
+also lists two earlier versions, which you can install alongside it. Each game's page has a **Wine Version** pop-up
 where you can leave the game on the default or give it its own version. If you pick a version that
 isn't installed, Tannin downloads it while Steam stays open, then asks before switching the game.
 
@@ -122,6 +122,10 @@ Before a game switches versions, Tannin backs up its Windows environment. To go 
 **More > Restore Windows Environment** on the game's page. You can only install the Wine versions that
 come with Tannin, because each one needs its own Steam bridge patch, which is checked against a pinned
 hash.
+
+A Tannin update can bring a newer Steam bridge or a newer build of your Wine version. When it does,
+the **Steam Play** page offers **Update Steam Play**, which updates them together. Steam quits during
+the update, and macOS asks for Steam's permissions again. Your games keep the Wine version they had.
 
 ## Renderers
 
@@ -158,9 +162,9 @@ copies only D3DMetal, and doesn't change the disk image.
 
 | Component | Source | How Tannin gets it |
 |---|---|---|
-| Steam add-on and Steam bridge | [NotProton](https://github.com/NotProtonNot/NotProton) 1.2.6 | Downloaded, SHA-256 pinned |
-| Wine | [winecx-gptk](https://github.com/frankea/winecx-gptk) 4.8.3 (Wine 11.19, CrossOver 26.3 sources) | Downloaded, SHA-256 pinned |
-| Second Wine version (optional) | [winecx-gptk](https://github.com/dappermint/winecx-gptk) 4.7.3 (Wine 11.17) | Downloaded when you install it, SHA-256 pinned |
+| Steam add-on and Steam bridge | [NotProton](https://github.com/NotProtonNot/NotProton) 1.2.9 | Downloaded, SHA-256 pinned |
+| Wine | [winecx-gptk](https://github.com/dappermint/winecx-gptk) 4.9.0 (Wine 11.23, CrossOver 26.3 sources) | Downloaded, SHA-256 pinned |
+| Earlier Wine versions (optional) | winecx-gptk [4.8.11](https://github.com/frankea/winecx-gptk) (Wine 11.19) and [4.7.3](https://github.com/dappermint/winecx-gptk) (Wine 11.17) | Downloaded when you install one, SHA-256 pinned |
 | D3DMetal (optional) | Apple Game Porting Toolkit 4 | You download it from Apple. Tannin verifies Apple's signature and copies D3DMetal |
 | DXMT 0.80, DXVK 1.10.3 | [DXMT](https://github.com/3Shain/dxmt), [DXVK](https://github.com/doitsujin/dxvk) | Included in the Wine download |
 | Steam client files | Valve | Downloaded from Valve's servers, SHA-256 pinned |

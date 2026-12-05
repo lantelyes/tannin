@@ -172,6 +172,8 @@ public struct SteamAddon: Sendable {
         }
         try? fm.createDirectory(at: paths.kit, withIntermediateDirectories: true)
         try? kit.version.write(to: versionNote, atomically: true, encoding: .utf8)
+        // The record says which release the add-on inside Steam came from.
+        try? InstallRecord.write(paths: paths)
 
         // The signature changed, so macOS no longer trusts Steam's old input permissions; clear them so it asks again.
         if isTheRealSteam {
@@ -247,6 +249,7 @@ public struct SteamAddon: Sendable {
         }
         registerWithLaunchServices()
         try? fm.removeItem(at: versionNote)
+        try? InstallRecord.write(paths: paths)
         try UpdateFreeze(paths: paths).set(false)
     }
 }
