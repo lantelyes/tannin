@@ -16,7 +16,11 @@ struct UpkeepSection: View {
                 } label: {
                     Label {
                         Text(workingTitle(item))
-                        Text("This takes a few seconds.")
+                        Text(workingCaption(item))
+                        if let fraction = model.upkeepDownload?.fraction, model.upkeepDownload?.isVerifying == false {
+                            ProgressView(value: fraction)
+                                .accessibilityLabel("\(item.title) download")
+                        }
                     } icon: {
                         ProgressView().controlSize(.small)
                     }
@@ -56,7 +60,7 @@ struct UpkeepSection: View {
                     } label: {
                         Label {
                             Text(item.title)
-                            Text(item.detail)
+                            Text(detail(item))
                         } icon: {
                             StatusSymbol.download.image
                         }
@@ -66,9 +70,26 @@ struct UpkeepSection: View {
         }
     }
 
+    private func detail(_ item: Upkeep.Item) -> String {
+        guard item == .steamPlay, model.upkeepDownloadBytes > 0 else { return item.detail }
+        return "\(item.detail) \(model.upkeepDownloadBytes.megabytes) to download."
+    }
+
     private func workingTitle(_ item: Upkeep.Item) -> String {
         switch item {
+        case .steamPlay: "Updating Steam Play…"
         case .graphicsLayers: "Adding the renderers…"
+        }
+    }
+
+    private func workingCaption(_ item: Upkeep.Item) -> String {
+        switch item {
+        case .graphicsLayers: return "This takes a few seconds."
+        case .steamPlay:
+            guard let download = model.upkeepDownload else { return "This takes about a minute." }
+            if download.isVerifying { return "Verifying the download…" }
+            let received = download.received.megabytes
+            return "Downloading. " + (download.total.map { "\(received) of \($0.megabytes)" } ?? received) + "."
         }
     }
 }

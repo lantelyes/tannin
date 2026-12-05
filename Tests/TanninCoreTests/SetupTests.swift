@@ -25,24 +25,66 @@ import Testing
 
     @Test func everyPatchedArchitectureHasARecipeMatchingItsPin() {
         for arch in Runner.patchedArchitectures {
-            let pin = NtdllPatch.pins.first { $0.arch == arch }
-            let recipe = NtdllRecipe.all.first { $0.arch == arch && $0.cleanSHA256 == pin?.cleanSHA256 }
-            #expect(recipe != nil, "\(arch)")
-            #expect(recipe?.patchedSHA256 == pin?.patchedSHA256, "\(arch)")
-            #expect(recipe?.runs.allSatisfy { $0.bytes != nil } == true, "\(arch)")
+            // Every release Tannin has a patch for, the earlier ones an existing install may still be on included.
+            for (version, pins) in NtdllPatch.pinsByVersion {
+                let pin = pins.first { $0.arch == arch }
+                let recipe = NtdllRecipe.all.first { $0.arch == arch && $0.cleanSHA256 == pin?.cleanSHA256 }
+                #expect(recipe != nil, "\(version) \(arch)")
+                #expect(recipe?.patchedSHA256 == pin?.patchedSHA256, "\(version) \(arch)")
+                #expect(recipe?.runs.allSatisfy { $0.bytes != nil } == true, "\(version) \(arch)")
+            }
         }
     }
 
-    /// The real thing, when the engine is installed on this Mac: the engine's own file in, the pinned patched file out.
-    @Test(.enabled(if: Engine().isInstalled))
-    func theRecipeTurnsTheInstalledEngineFileIntoThePinnedPatchedFile() throws {
-        let clean = Engine().wine.appending(path: "lib/wine/x86_64-windows/ntdll.dll")
-        let recipe = try #require(NtdllRecipe.all.first { $0.arch == "x86_64" })
-        try #require(try Hashing.sha256(of: clean) == recipe.cleanSHA256)
-        let out = FileManager.default.temporaryDirectory.appending(path: "tannin-ntdll-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: out) }
-        try recipe.apply(to: try Data(contentsOf: clean)).write(to: out)
-        #expect(try Hashing.sha256(of: out) == recipe.patchedSHA256)
+    /// Real engine files: every engine installed on this Mac, and any `ntdll.dll` under the folder named by
+    /// TANNIN_NTDLL_SAMPLES (unpacked engine downloads, for the releases this Mac does not have installed).
+    static var realNtdlls: [URL] {
+        let fm = FileManager.default
+        var found: [URL] = []
+        for spec in EngineSpec.all where Engine(spec: spec).isInstalled {
+            for arch in Runner.patchedArchitectures {
+                found.append(Engine(spec: spec).wine.appending(path: "lib/wine/\(arch)-windows/ntdll.dll"))
+            }
+        }
+        if let samples = ProcessInfo.processInfo.environment["TANNIN_NTDLL_SAMPLES"], !samples.isEmpty,
+           let files = fm.enumerator(at: URL(fileURLWithPath: samples), includingPropertiesForKeys: nil) {
+            for case let file as URL in files where file.lastPathComponent == "ntdll.dll" && file.path.contains("-windows/") {
+                found.append(file)
+            }
+        }
+        return found
+    }
+
+    /// The real thing: an engine's own file in, the pinned patched file out. A file Tannin has no recipe for
+    /// (the ARM one in an engine download, say) is passed over; a recipe that gives the wrong result is not.
+    @Test(.enabled(if: !realNtdlls.isEmpty))
+    func everyRecipeTurnsItsEngineFileIntoThePinnedPatchedFile() throws {
+        var checked: Set<String> = []
+        for clean in Self.realNtdlls {
+            let hash = try Hashing.sha256(of: clean)
+            guard let recipe = NtdllRecipe.all.first(where: { $0.cleanSHA256 == hash }) else { continue }
+            let patched = try recipe.apply(to: try Data(contentsOf: clean))
+            let out = FileManager.default.temporaryDirectory.appending(path: "tannin-ntdll-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: out) }
+            try patched.write(to: out)
+            #expect(try Hashing.sha256(of: out) == recipe.patchedSHA256, "\(clean.path)")
+            #expect(patched.count == recipe.grownSize ?? recipe.size, "\(clean.path)")
+            checked.insert(recipe.cleanSHA256)
+        }
+        #expect(!checked.isEmpty)
+        // With the samples folder given, every recipe in the app has to have met its file.
+        if ProcessInfo.processInfo.environment["TANNIN_NTDLL_SAMPLES"] != nil {
+            #expect(checked.count == NtdllRecipe.all.count, "\(checked.count) of \(NtdllRecipe.all.count) recipes met their file")
+        }
+    }
+
+    @Test func aRecipeThatAddsASectionMakesTheFileLonger() throws {
+        let recipe = NtdllRecipe(arch: "i386", cleanSHA256: "", patchedSHA256: "", size: 4, grownSize: 8,
+                                 runs: [.init(offset: 1, hex: "aa"), .init(offset: 6, hex: "bbcc")])
+        #expect(try recipe.apply(to: Data([1, 2, 3, 4])) == Data([1, 0xaa, 3, 4, 0, 0, 0xbb, 0xcc]))
+        #expect(throws: NtdllRecipe.Failure.self) { try recipe.apply(to: Data([1, 2, 3, 4, 5])) }
+        let shrinking = NtdllRecipe(arch: "i386", cleanSHA256: "", patchedSHA256: "", size: 4, grownSize: 4, runs: [])
+        #expect(throws: NtdllRecipe.Failure.self) { try shrinking.apply(to: Data([1, 2, 3, 4])) }
     }
 }
 
@@ -143,7 +185,7 @@ final class ProgressLog: @unchecked Sendable {
         try fm.createDirectory(at: paths.steamMacOS, withIntermediateDirectories: true)
         try Data().write(to: paths.steamMacOS.appending(path: "steam_osx"))
         for file in Engine.requiredFiles {
-            let url = Engine(paths: paths).wine.appending(path: file)
+            let url = Engine(paths: paths, spec: .forSetup).wine.appending(path: file)
             try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data().write(to: url)
         }
@@ -153,7 +195,7 @@ final class ProgressLog: @unchecked Sendable {
 
         #expect(setup.state(of: .rosetta) == .done("Installed"))
         #expect(setup.state(of: .steam) == .done("In Applications"))
-        #expect(setup.state(of: .engine) == .done("Wine \(Pins.engineWine)"))
+        #expect(setup.state(of: .engine) == .done("Wine \(EngineSpec.forSetup.wine)"))
         #expect(Setup.Step.allCases == [.rosetta, .steam, .engine, .bridge, .steamPlay])
         #expect(setup.state(of: .bridge) == .ready)
         #expect(setup.state(of: .steamPlay) == .waiting("Needs the steps above first"))
@@ -178,15 +220,15 @@ final class ProgressLog: @unchecked Sendable {
         DownloadProgress(name: pin.name, received: received, total: pin.size, isVerifying: verifying)
     }
 
-    private let engine = Pins.engine.size ?? 0
+    private let engine = EngineSpec.forSetup.pin.size ?? 0
     private var bridge: Int64 { Setup.downloads(for: .bridge).reduce(0) { $0 + ($1.size ?? 0) } }
 
     @Test func everyDownloadHasASizeSoTheWholeJobCanBeMeasured() {
         let pins = Setup.Step.allCases.flatMap(Setup.downloads(for:))
-        #expect(pins.map(\.name) == [Pins.engine.name, Pins.notProton.name, Pins.valveLinux.name, Pins.valveWin64.name])
+        #expect(pins.map(\.name) == [EngineSpec.forSetup.pin.name, Pins.notProton.name, Pins.valveLinux.name, Pins.valveWin64.name])
         #expect(pins.allSatisfy { ($0.size ?? 0) > 0 })
         #expect(Setup.downloadBytes == engine + bridge)
-        #expect(Setup.downloadBytes == 653_952_951)
+        #expect(Setup.downloadBytes == 653_540_247)
     }
 
     @Test func beforeAnythingIsReadAndBeforeAnythingIsStarted() {
@@ -221,13 +263,13 @@ final class ProgressLog: @unchecked Sendable {
         #expect(work(SetupProgress(step: .rosetta)) == SetupWork(stage: .rosetta, fraction: nil, received: nil, total: nil))
         #expect(work(SetupProgress(step: .engine)) == SetupWork(stage: .engineDownload, fraction: 0, received: nil, total: nil))
 
-        let half = work(SetupProgress(step: .engine, download: download(Pins.engine, 312_000_000)))
+        let half = work(SetupProgress(step: .engine, download: download(EngineSpec.forSetup.pin, 312_000_000)))
         #expect(half?.stage == .engineDownload)
         #expect(half?.received == 312_000_000)
         #expect(half?.total == engine)
         #expect(abs((half?.fraction ?? 0) - Setup.downloadShare * 312_000_000 / total) < 1e-9)
 
-        let unpacking = work(SetupProgress(step: .engine, download: download(Pins.engine, engine, verifying: true)))
+        let unpacking = work(SetupProgress(step: .engine, download: download(EngineSpec.forSetup.pin, engine, verifying: true)))
         #expect(unpacking?.stage == .engineUnpack)
         #expect(unpacking?.received == nil)
         let engineShare = Setup.downloadShare * Double(engine) / total
@@ -259,7 +301,7 @@ final class ProgressLog: @unchecked Sendable {
     }
 
     @Test func pausedAndFailedKeepWhereItHadGotTo() {
-        let running = SetupProgress(step: .engine, download: download(Pins.engine, 312_000_000))
+        let running = SetupProgress(step: .engine, download: download(EngineSpec.forSetup.pin, 312_000_000))
         var paused = running
         paused.isPaused = true
         guard case let .paused(work) = phase(usual, paused) else {

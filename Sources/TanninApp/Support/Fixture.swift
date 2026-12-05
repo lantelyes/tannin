@@ -23,6 +23,8 @@ struct Fixture {
     var updates: UpdateStatus?
     var upkeep: [Upkeep.Item] = []
     var upkeepProgress: UpkeepProgress?
+    var upkeepDownload: DownloadProgress?
+    var upkeepDownloadBytes: Int64 = 0
     var layerUsage: [String: LayerUsage] = [:]
     var engines: [EngineRow] = Fixture.oneEngine
     var engineProgress: EngineProgress?
@@ -45,8 +47,8 @@ struct Fixture {
         [
             ("game", Fixture(status: ready, library: library, selection: .game(lego.appID), layerUsage: [lego.appID: .d3dMetal])),
             ("game-d3dmetal", chosen("NOTPROTON_ENV_TANNIN_LAYER=d3dmetal D3DM_ENABLE_METALFX=1 D3DM_MAX_FPS=60 %command%", ran: .d3dMetal)),
-            ("game-dxmt", chosen("NOTPROTON_RUNNER_VARIANT=tannin-dxmt DXMT_CONFIG=d3d11.preferredMaxFrameRate=60 %command%", ran: .dxmt)),
-            ("game-dxvk", chosen("NOTPROTON_RUNNER_VARIANT=tannin-plain NOTPROTON_TANNIN_DXVK=1 DXVK_ASYNC=1 DXVK_FRAME_RATE=60 %command%", ran: nil)),
+            ("game-dxmt", chosen("NOTPROTON_RUNNER_VARIANT=tannin-dxmt-1123 DXMT_CONFIG=d3d11.preferredMaxFrameRate=60 %command%", ran: .dxmt)),
+            ("game-dxvk", chosen("NOTPROTON_RUNNER_VARIANT=tannin-plain-1123 NOTPROTON_TANNIN_DXVK_1123=1 DXVK_ASYNC=1 DXVK_FRAME_RATE=60 %command%", ran: nil)),
             ("game-never-run", Fixture(status: ready, library: library, selection: .game(lego.appID))),
             ("game-32-bit", thirtyTwoBit(ran: .dxmt)),
             ("game-direct3d-9", thirtyTwoBit(ran: .wineOwn)),
@@ -65,6 +67,16 @@ struct Fixture {
                                                        upkeepProgress: .failed(.graphicsLayers, "Quit the Windows game that’s running, then try again."))),
             ("after-update-sidebar", Fixture(status: ready, library: library, selection: .game(lego.appID), upkeep: [.graphicsLayers],
                                              layerUsage: [lego.appID: .d3dMetal])),
+            ("steam-play-update", updating(nil)),
+            ("steam-play-update-downloading", updating(.working(.steamPlay), download: DownloadProgress(
+                name: Pins.engine1119.name, received: 212_000_000, total: Pins.engine1119.size, isVerifying: false))),
+            ("steam-play-update-working", updating(.working(.steamPlay))),
+            ("steam-play-update-finished", Fixture(status: ready(on: .wine1119), library: library, selection: .steamPlay, upkeepProgress: .finished,
+                                                   engines: earlierEngines)),
+            ("steam-play-update-failed", updating(.failed(.steamPlay, SteamAddonError.notPermitted.description))),
+            ("update-sidebar", updating(nil, selection: .game(lego.appID))),
+            ("renderers-update", updating(nil, selection: .renderers)),
+            ("steam-play-newer-steam", Fixture(status: status(steamBuild: "1796257707"), library: library, selection: .steamPlay)),
             ("renderers", Fixture(status: ready, library: threeGames, selection: .renderers, layerUsage: threeGamesUsage, engines: oneEngineThreeGames)),
             ("renderers-no-d3dmetal", Fixture(status: noToolkit, library: threeGames, selection: .renderers, layerUsage: threeGamesUsage,
                                               engines: oneEngineThreeGames)),
@@ -81,21 +93,21 @@ struct Fixture {
                                                    d3dMetalAdd: .failed(GPTKError.notAToolkit("").description))),
             ("d3dmetal-sheet-replace", Fixture(status: ready, library: library, selection: .renderers, d3dMetalAdd: .idle)),
             ("game-wine", wineVersion(pin: nil)),
-            ("game-wine-pinned", wineVersion(pin: .wine1117)),
-            ("game-wine-moved", wineVersion(pin: .wine1117, justMoved: true)),
+            ("game-wine-pinned", wineVersion(pin: .wine1119)),
+            ("game-wine-moved", wineVersion(pin: .wine1119, justMoved: true)),
             ("game-wine-removed", Fixture(status: ready, library: library, selection: .game(lego.appID), layerUsage: [lego.appID: .d3dMetal],
-                                          gameEngines: [lego.appID: GameEngine(pin: .wine1117, runsOn: .wine1119)])),
+                                          gameEngines: [lego.appID: GameEngine(pin: .wine1119, runsOn: .wine1123)])),
             ("game-d3dmetal-removed", Fixture(status: noToolkit, library: Library(installed: [legoOnD3DMetal], notInstalled: [silentHunter, specOps]),
                                               selection: .game(lego.appID), layerUsage: [lego.appID: .dxmt])),
             ("game-needs-direct3d-12", Fixture(status: noToolkit, library: Library(installed: [legoCapped], notInstalled: [silentHunter, specOps]),
                                                selection: .game(lego.appID), neededDirect3D12: [lego.appID])),
             ("game-wine-fetching", Fixture(status: ready, library: library, selection: .game(lego.appID), layerUsage: [lego.appID: .d3dMetal],
-                                           engineProgress: downloading, wantedEngines: [lego.appID: .wine1117])),
+                                           engineProgress: downloading, wantedEngines: [lego.appID: .wine1119])),
             ("game-wine-fetch-paused", Fixture(status: ready, library: library, selection: .game(lego.appID), layerUsage: [lego.appID: .d3dMetal],
-                                               engineProgress: paused, wantedEngines: [lego.appID: .wine1117])),
+                                               engineProgress: paused, wantedEngines: [lego.appID: .wine1119])),
             ("game-wine-arrived", Fixture(status: ready, library: library, selection: .game(lego.appID), layerUsage: [lego.appID: .d3dMetal],
-                                          engines: twoEngines, gameEngines: [lego.appID: GameEngine(pin: nil, runsOn: .wine1119)],
-                                          wantedEngines: [lego.appID: .wine1117])),
+                                          engines: twoEngines, gameEngines: [lego.appID: GameEngine(pin: nil, runsOn: .wine1123)],
+                                          wantedEngines: [lego.appID: .wine1119])),
             ("game-fixed-window", fixedWindow(size: .usual)),
             ("game-fixed-window-off", fixedWindow(size: nil)),
             ("game-fixed-window-notice", fixedWindow(size: nil, refused: true)),
@@ -124,18 +136,18 @@ struct Fixture {
                     steamPlayAdd: steamPlay, isFirstRun: isFirstRun, showsSetupDetails: details, isWaitingForSetupArt: artWaiting)
         }
         func engine(_ received: Int64, verifying: Bool = false, paused: Bool = false) -> SetupProgress {
-            SetupProgress(step: .engine, download: DownloadProgress(name: Pins.engine.name, received: received, total: Pins.engine.size, isVerifying: verifying),
+            SetupProgress(step: .engine, download: DownloadProgress(name: EngineSpec.forSetup.pin.name, received: received, total: EngineSpec.forSetup.pin.size, isVerifying: verifying),
                           isPaused: paused)
         }
         func bridge(_ pin: Pin, _ received: Int64, verifying: Bool = false) -> SetupProgress {
             SetupProgress(step: .bridge, download: DownloadProgress(name: pin.name, received: received, total: pin.size, isVerifying: verifying))
         }
-        let stopped = SetupFailure(DownloadError.allSourcesFailed(name: Pins.engine.name, lastError: ""), during: engine(312_000_000))
-        let damaged = SetupFailure(DownloadError.wrongHash(name: Pins.engine.name, expected: "", actual: ""), during: engine(Pins.engine.size ?? 0))
+        let stopped = SetupFailure(DownloadError.allSourcesFailed(name: EngineSpec.forSetup.pin.name, lastError: ""), during: engine(312_000_000))
+        let damaged = SetupFailure(DownloadError.wrongHash(name: EngineSpec.forSetup.pin.name, expected: "", actual: ""), during: engine(EngineSpec.forSetup.pin.size ?? 0))
         let noRosetta = setupStates(rosetta: .ready)
-        let engineHere = setupStates(engine: .done("Wine 11.19"), bridge: .ready)
-        let lastStep = setupStates(engine: .done("Wine 11.19"), bridge: .done("NotProton 1.2.6"), steamPlay: .ready)
-        let foreign = setupStates(engine: .done("Wine 11.19"), bridge: .done("NotProton 1.2.6"), steamPlay: .waiting("Another tool has modified Steam"))
+        let engineHere = setupStates(engine: .done("Wine 11.23"), bridge: .ready)
+        let lastStep = setupStates(engine: .done("Wine 11.23"), bridge: .done("NotProton 1.2.9"), steamPlay: .ready)
+        let foreign = setupStates(engine: .done("Wine 11.23"), bridge: .done("NotProton 1.2.9"), steamPlay: .waiting("Another tool has modified Steam"))
         let oneGame = Library(installed: [], notInstalled: [game("15210", "Silent Hunter III", install: .notInstalled)])
         return [
             // The four moments, in the order someone meets them.
@@ -146,7 +158,7 @@ struct Fixture {
             // The wait, phase by phase.
             ("setup-before-rosetta", window(noRosetta)),
             ("setup-rosetta", window(noRosetta, progress: SetupProgress(step: .rosetta))),
-            ("setup-unpacking", window(setupStates(), progress: engine(Pins.engine.size ?? 0, verifying: true))),
+            ("setup-unpacking", window(setupStates(), progress: engine(EngineSpec.forSetup.pin.size ?? 0, verifying: true))),
             ("setup-bridge", window(engineHere, progress: bridge(Pins.valveLinux, 22_500_000))),
             ("setup-building", window(engineHere, progress: bridge(Pins.valveWin64, Pins.valveWin64.size ?? 0, verifying: true))),
             ("setup-paused", window(setupStates(), progress: engine(312_000_000, paused: true))),
@@ -198,55 +210,76 @@ struct Fixture {
     // MARK: Pieces
 
     private static let setupDone: [Setup.Step: Setup.State] = [
-        .rosetta: .done("Installed"), .steam: .done("In Applications"), .engine: .done("Wine 11.19"),
-        .bridge: .done("NotProton 1.2.6"), .steamPlay: .done("On"),
+        .rosetta: .done("Installed"), .steam: .done("In Applications"), .engine: .done("Wine 11.23"),
+        .bridge: .done("NotProton 1.2.9"), .steamPlay: .done("On"),
     ]
 
     private static func status(steamPlay: SteamAddon.State = .on, addonLoaded: Bool? = true, d3dMetal: String? = "4.0b3",
-                               engineInstalled: Bool = true) -> TanninStatus {
+                               engineInstalled: Bool = true, steamBuild: String = Pins.steamTriedBuild,
+                               engine: EngineSpec = .forSetup, bridge: String = Pins.notProtonVersion) -> TanninStatus {
         TanninStatus(
-            steamInstalled: true, steamPlay: steamPlay, steamBuild: "1794536281", steamRunning: false,
+            steamInstalled: true, steamPlay: steamPlay, steamBuild: steamBuild, steamRunning: false,
             steamIsValveSigned: steamPlay == .off, addonLoaded: addonLoaded, updateFreeze: steamPlay != .off, engineInstalled: engineInstalled,
-            engineWine: Pins.engineWine, d3dMetalVersion: d3dMetal, bridgeVersion: Pins.notProtonVersion, runnerProblems: []
+            engineWine: engine.wine, d3dMetalVersion: d3dMetal, bridgeVersion: bridge, runnerProblems: []
         )
+    }
+
+    /// A Mac set up by Tannin 0.7 that has just updated to this one: Wine 11.19 from the earlier release and
+    /// the earlier Steam bridge, with "Update Steam Play" on offer.
+    private static let setUpByAnEarlierTannin = status(engine: .wine1119, bridge: Pins.notProtonEarlierVersion)
+    private static let earlierEngines: [EngineRow] = [
+        EngineRow(spec: .wine1123, isInstalled: false, isDefault: false, games: [], size: nil),
+        EngineRow(spec: .wine1119, isInstalled: true, isDefault: true, games: ["1544360"], size: 1_300_000_000),
+        EngineRow(spec: .wine1117, isInstalled: false, isDefault: false, games: [], size: nil),
+    ]
+    private static let updateBytes = (Pins.notProton.size ?? 0) + (Pins.engine1119.size ?? 0)
+    private static func updating(_ progress: UpkeepProgress?, download: DownloadProgress? = nil,
+                                 selection: SidebarSelection = .steamPlay) -> Fixture {
+        Fixture(status: setUpByAnEarlierTannin, library: library, selection: selection, upkeep: progress == .finished ? [] : [.steamPlay],
+                upkeepProgress: progress, upkeepDownload: download, upkeepDownloadBytes: updateBytes,
+                layerUsage: [lego.appID: .d3dMetal], engines: earlierEngines)
     }
 
     /// The engine list as it is before a second engine is installed.
     static let oneEngine: [EngineRow] = [
-        EngineRow(spec: .wine1119, isInstalled: true, isDefault: true, games: ["1544360"], size: 1_300_000_000),
+        EngineRow(spec: .wine1123, isInstalled: true, isDefault: true, games: ["1544360"], size: 1_300_000_000),
+        EngineRow(spec: .wine1119, isInstalled: false, isDefault: false, games: [], size: nil),
         EngineRow(spec: .wine1117, isInstalled: false, isDefault: false, games: [], size: nil),
     ]
 
     /// The list on a Mac with three games, as the board draws it.
     private static let oneEngineThreeGames: [EngineRow] = [
-        EngineRow(spec: .wine1119, isInstalled: true, isDefault: true, games: ["1544360", "15210", "50300"], size: 1_300_000_000),
+        EngineRow(spec: .wine1123, isInstalled: true, isDefault: true, games: ["1544360", "15210", "50300"], size: 1_300_000_000),
+        EngineRow(spec: .wine1119, isInstalled: false, isDefault: false, games: [], size: nil),
         EngineRow(spec: .wine1117, isInstalled: false, isDefault: false, games: [], size: nil),
     ]
 
     /// Before setup has installed anything.
     private static let noEngine: [EngineRow] = [
+        EngineRow(spec: .wine1123, isInstalled: false, isDefault: false, games: [], size: nil),
         EngineRow(spec: .wine1119, isInstalled: false, isDefault: false, games: [], size: nil),
         EngineRow(spec: .wine1117, isInstalled: false, isDefault: false, games: [], size: nil),
     ]
 
     private static let downloading = EngineProgress(
-        spec: .wine1117,
-        download: DownloadProgress(name: Pins.engine1117.name, received: 212_000_000, total: Pins.engine1117.size, isVerifying: false))
+        spec: .wine1119,
+        download: DownloadProgress(name: Pins.engine1119.name, received: 212_000_000, total: Pins.engine1119.size, isVerifying: false))
     private static let paused = EngineProgress(
-        spec: .wine1117,
-        download: DownloadProgress(name: Pins.engine1117.name, received: 212_000_000, total: Pins.engine1117.size, isVerifying: false),
+        spec: .wine1119,
+        download: DownloadProgress(name: Pins.engine1119.name, received: 212_000_000, total: Pins.engine1119.size, isVerifying: false),
         isPaused: true)
 
     private static let twoEngines: [EngineRow] = [
-        EngineRow(spec: .wine1119, isInstalled: true, isDefault: true, games: ["1544360"], size: 1_300_000_000),
-        EngineRow(spec: .wine1117, isInstalled: true, isDefault: false, games: ["50300"], size: 1_280_000_000),
+        EngineRow(spec: .wine1123, isInstalled: true, isDefault: true, games: ["1544360"], size: 1_300_000_000),
+        EngineRow(spec: .wine1119, isInstalled: true, isDefault: false, games: ["50300"], size: 1_280_000_000),
+        EngineRow(spec: .wine1117, isInstalled: false, isDefault: false, games: [], size: nil),
     ]
 
     /// The game page once a second engine is installed, with the game on the default or pinned.
     private static func wineVersion(pin: EngineSpec?, justMoved: Bool = false) -> Fixture {
-        let copy = EnvironmentCopy.Info(made: Date(timeIntervalSince1970: 1_794_980_400), fromWine: "11.19", toWine: "11.17")
+        let copy = EnvironmentCopy.Info(made: Date(timeIntervalSince1970: 1_794_980_400), fromWine: "11.23", toWine: "11.19")
         return Fixture(status: ready, library: library, selection: .game(lego.appID), layerUsage: [lego.appID: .d3dMetal],
-                       engines: twoEngines, gameEngines: [lego.appID: GameEngine(pin: pin, runsOn: pin ?? .wine1119)],
+                       engines: twoEngines, gameEngines: [lego.appID: GameEngine(pin: pin, runsOn: pin ?? .wine1123)],
                        environmentCopies: pin == nil ? [:] : [lego.appID: copy], recentlyMoved: justMoved ? [lego.appID] : [])
     }
 
@@ -262,6 +295,7 @@ struct Fixture {
     }
 
     private static let ready = status()
+    private static func ready(on engine: EngineSpec) -> TanninStatus { status(engine: engine) }
     private static let steamUpdated = status(addonLoaded: false)
     private static let steamPlayOff = status(steamPlay: .off, addonLoaded: nil)
     private static let noToolkit = status(d3dMetal: nil)
@@ -310,7 +344,7 @@ struct Fixture {
     private static let twoGames = Library(installed: [lego, specOpsInstalled], notInstalled: [silentHunter])
 
     private static let log: [LogLine] = [
-        ("23:47:01", LogLine.Level.info, "loader", "notproton 1.2.6 starting in steam_osx"),
+        ("23:47:01", LogLine.Level.info, "loader", "notproton 1.2.9 starting in steam_osx"),
         ("23:47:01", .info, "resolver", "Steam build 1794536281, signature set 1794536281"),
         ("23:47:02", .info, "resolver", "18/18 signatures resolved"),
         ("23:47:02", .info, "tools", "registered notproton-tannin (tannin-1, rosetta)"),

@@ -149,7 +149,7 @@ public struct D3DMetalLink: Sendable {
     public let paths: Paths
     public let spec: EngineSpec
 
-    public init(paths: Paths = .live, spec: EngineSpec = .newest) {
+    public init(paths: Paths = .live, spec: EngineSpec) {
         self.paths = paths
         self.spec = spec
     }

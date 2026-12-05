@@ -124,15 +124,10 @@ public struct LayerStore: Sendable {
     public let paths: Paths
     public let spec: EngineSpec
 
-    public init(paths: Paths = .live, spec: EngineSpec = .newest) {
+    public init(paths: Paths = .live, spec: EngineSpec) {
         self.paths = paths
         self.spec = spec
     }
-
-    /// Names the launch options use for the newest engine. Another engine's carry its own ending.
-    public static let dxmtVariant = EngineSpec.newest.dxmtVariant
-    public static let plainVariant = EngineSpec.newest.plainVariant
-    public static let dxvkPlugin = EngineSpec.newest.dxvkPlugin
 
     public static let dxmtVersion = "0.80"
     public static let dxvkVersion = "1.10.3"
@@ -144,7 +139,9 @@ public struct LayerStore: Sendable {
     /// DXVK's files. It has no usable Direct3D 9 or 32-bit half on this engine.
     static let dxvkFiles = ["d3d10core.dll", "d3d11.dll"]
 
-    public var root: URL { paths.layers.appending(path: "winecx-\(spec.version)") }
+    /// One folder per engine release, so the files of an earlier release are never mistaken for the new one's.
+    public var root: URL { Self.root(paths: paths, version: spec.versionOnDisk(paths)) }
+    static func root(paths: Paths, version: String) -> URL { paths.layers.appending(path: "winecx-\(version)") }
     var dxmtTree: URL { root.appending(path: "dxmt") }
     var plainTree: URL { root.appending(path: "plain") }
     var dxvkStage: URL { root.appending(path: "dxvk") }

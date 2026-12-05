@@ -156,7 +156,7 @@ public struct GameSettings: Sendable, Equatable {
 
     /// The assignments for this layer on one engine. `foreignClauses` are parts of the user's own DXMT_CONFIG,
     /// which are kept.
-    func assignments(foreignClauses: [String] = [], engine: EngineSpec = .newest) -> [String] {
+    func assignments(foreignClauses: [String] = [], engine: EngineSpec) -> [String] {
         var result: [String] = []
         let forD3DMetal = layer == .automatic || layer == .d3dMetal
         let forDXMT = layer == .automatic || layer == .dxmt
@@ -198,7 +198,7 @@ public struct GameSettings: Sendable, Equatable {
     /// Merges these settings into existing launch options: Tannin's variables are replaced, everything else stays.
     /// With nothing to set and nothing of the user's own, the result is empty, so Steam's field is left clear.
     /// `engine` is the Wine engine the game runs on, whose layer files the options have to name.
-    public func launchOptions(merging existing: String = "", engine: EngineSpec = .newest) -> String {
+    public func launchOptions(merging existing: String = "", engine: EngineSpec) -> String {
         var foreignClauses: [String] = []
         var words: [String] = []
         for word in Self.words(existing) {

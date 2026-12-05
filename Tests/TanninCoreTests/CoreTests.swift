@@ -93,3 +93,8 @@ import Testing
         #expect(steam.injectedLibraries() == nil)
     }
 }
+
+extension GameSettings {
+    /// Launch options on Wine 11.19, whose names carry no ending. Most tests are about the options and not the engine.
+    func launchOptions(merging existing: String = "") -> String { launchOptions(merging: existing, engine: .wine1119) }
+}

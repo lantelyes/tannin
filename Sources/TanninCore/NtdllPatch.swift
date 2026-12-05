@@ -24,18 +24,55 @@ public enum NtdllPatchError: Error, CustomStringConvertible {
 }
 
 /// Makes the copy of ntdll that hands a game's Steam client calls to the Steam bridge.
-/// The detours were derived on 2026-11-17 with NotProton's tools (see Tools/ntdll-patch/UPSTREAM.md)
-/// and Homebrew mingw-w64 (GCC 16.2.0); the 32-bit one again on 2026-11-18 from the corrected `shim32.S`. At run time the patch is applied from `NtdllRecipe`, in Swift.
+/// The detours were derived with NotProton's tools (see Tools/ntdll-patch/UPSTREAM.md) and Homebrew mingw-w64
+/// (GCC 16.2.0): on 2026-11-17 and 18 for winecx 4.8.3 and 4.7.3, and on 2026-12-05 for 4.8.11 and 4.9.0.
+/// At run time the patch is applied from `NtdllRecipe`, in Swift.
 public struct NtdllPatch: Sendable {
     public let paths: Paths
     public let spec: EngineSpec
 
-    /// The pins of the newest engine.
-    public static var pins: [NtdllPin] { pins(for: .newest) }
+    /// The pins for one engine release, e.g. "4.8.11". Empty for a release Tannin has no patch for.
+    public static func pins(version: String) -> [NtdllPin] { pinsByVersion[version] ?? [] }
 
-    public static func pins(for spec: EngineSpec) -> [NtdllPin] {
-        spec == .wine1117 ? pins1117 : pins1119
-    }
+    /// The pins for the release of this engine that Tannin installs now.
+    public static func pins(for spec: EngineSpec) -> [NtdllPin] { pins(version: spec.version) }
+
+    /// The pins for the release of this engine that is on this Mac, which can be an earlier one.
+    public var pins: [NtdllPin] { Self.pins(version: spec.versionOnDisk(paths)) }
+
+    static let pinsByVersion: [String: [NtdllPin]] = [
+        "4.9.0": pins1123, "4.8.11": pins1119, "4.8.3": pins1119Earlier, "4.7.3": pins1117,
+    ]
+
+    /// winecx 4.9.0 (Wine 11.23). Its 32-bit ntdll has no room for the detour, so the patch adds a section for
+    /// it and that file grows; see `NtdllRecipe.grownSize`.
+    static let pins1123: [NtdllPin] = [
+        NtdllPin(arch: "x86_64",
+                 cleanSHA256: "a444ced659a870557bf167dda8704f566cdc2a8c676657232e56e7bb8d7fb534",
+                 detourFile: "detour2-winecx-4.9.0.bin",
+                 detourSHA256: "bafb31879a0a1e3483e160308c6bd0c24d3102717377dbf030d40ecf608df55d",
+                 patchedSHA256: "03c22b684917d248f696e3c9cec1ca41085fd039c53ab178716722a57410c910"),
+        NtdllPin(arch: "i386",
+                 cleanSHA256: "65e02a40cb24f6111d97d15b725440b4370c7b4f1803b588520dfdb46a38ef62",
+                 detourFile: "detour32-winecx-4.9.0.bin",
+                 detourSHA256: "58ea2f3b6a0ad045fe5690d6ae8927be5c999ad79ab4ba36c5f71be0879f92e0",
+                 patchedSHA256: "f708e6e7b3699c8f2b972687652d5b301fa8336c548219677e91783cd9462704"),
+    ]
+
+    /// winecx 4.8.11 (Wine 11.19). The hook and every address are where 4.8.3 has them, so the two detours are
+    /// byte for byte 4.8.3's; only the files they go into differ.
+    static let pins1119: [NtdllPin] = [
+        NtdllPin(arch: "x86_64",
+                 cleanSHA256: "28beb285569b3c1b0e446f03304c90fa9a029849d4c11fe6ff5539d35634f09c",
+                 detourFile: "detour2-winecx-4.8.11.bin",
+                 detourSHA256: "6a897274f0eba3768cc91fb36a89b65ffa58058ff59c0f0150dff9c1dc409bf6",
+                 patchedSHA256: "384510c3b8bcacdc1e2209e1169817af92f7ebcc390f9f2e6431431ac0c2a0bc"),
+        NtdllPin(arch: "i386",
+                 cleanSHA256: "e6778dc8858b8e714654f7a6b718b5e6a39068ebe5214881ef23270be83ca17d",
+                 detourFile: "detour32-winecx-4.8.11.bin",
+                 detourSHA256: "e22e92dec742b6b6b52d0bc10aea18c8fd1a73ecb508f83e57c1b80ec857de4c",
+                 patchedSHA256: "dec62ff453ad4e7867126ef9d5e537557efdd164785f9ee2cf10a87773a843c3"),
+    ]
 
     /// winecx 4.7.3 (Wine 11.17). The 64-bit detour is byte for byte the one Bridgeplay publishes for this engine.
     static let pins1117: [NtdllPin] = [
@@ -51,7 +88,9 @@ public struct NtdllPatch: Sendable {
                  patchedSHA256: "628d08854dc42009f63dc489005c2a49a3f1fe4c6a949dc1ac505915004e5b70"),
     ]
 
-    static let pins1119: [NtdllPin] = [
+    /// winecx 4.8.3 (Wine 11.19), which Tannin up to 0.7 installed. Kept so that such an install goes on working
+    /// until "Update Steam Play" moves it to 4.8.11.
+    static let pins1119Earlier: [NtdllPin] = [
         NtdllPin(arch: "x86_64",
                  cleanSHA256: "53692da95fb6fac94f320ba11378c07dad37ea9dc3a99237a36882c885ae1ed8",
                  detourFile: "detour2-winecx-4.8.3.bin",
@@ -64,14 +103,17 @@ public struct NtdllPatch: Sendable {
                  patchedSHA256: "5d515cf480c596b43e61726a745a1af261228ee95a996c6b9c18a7c078c9212e"),
     ]
 
-    public init(paths: Paths = .live, spec: EngineSpec = .newest) {
+    public init(paths: Paths = .live, spec: EngineSpec) {
         self.paths = paths
         self.spec = spec
     }
 
     public func output(arch: String) -> URL {
-        paths.engines.appending(path: "patched-\(spec.version)/\(arch)-windows/ntdll.dll")
+        Self.folder(paths: paths, version: spec.versionOnDisk(paths)).appending(path: "\(arch)-windows/ntdll.dll")
     }
+
+    /// Where the patched copies for one engine release are kept.
+    static func folder(paths: Paths, version: String) -> URL { paths.engines.appending(path: "patched-\(version)") }
 
     /// Returns a verified patched ntdll for this architecture, making it if needed.
     public func patched(arch: String) throws -> URL {

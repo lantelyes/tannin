@@ -5,7 +5,6 @@ public enum EngineStoreError: Error, CustomStringConvertible {
     case isTheOnlyOne
     case notInstalled(String)
     case gameRunning
-    case isTheNewest(String)
 
     public var description: String {
         switch self {
@@ -13,7 +12,6 @@ public enum EngineStoreError: Error, CustomStringConvertible {
         case .isTheOnlyOne: return "You can’t remove the only Wine version."
         case let .notInstalled(name): return "\(name) isn’t installed."
         case .gameRunning: return "Quit the Windows game that’s running, then try again."
-        case let .isTheNewest(name): return "Tannin needs \(name), so it can’t be removed."
         }
     }
 }
@@ -46,6 +44,12 @@ public struct EngineStore: Sendable {
     public func defaultEngine() -> EngineSpec? {
         let listed = Runner.listedTools(paths: paths).compactMap(EngineSpec.named(tool:)).filter(isInstalled)
         return listed.first ?? installed().first
+    }
+
+    /// The engine this Mac rests on: the default one; before any runner is built, an engine that is already
+    /// unpacked; and on a Mac with nothing yet, the one setup will install.
+    public func main() -> EngineSpec {
+        defaultEngine() ?? EngineSpec.all.first { Engine(paths: paths, spec: $0).isInstalled } ?? .forSetup
     }
 
     /// The engine a game is pinned to, or nil when it follows the default. A pin to an engine that is no longer
@@ -127,7 +131,6 @@ public struct EngineStore: Sendable {
 
     /// Moves an engine and everything built from it to the Trash. Games pinned to it have to be moved first.
     public func remove(_ spec: EngineSpec) throws {
-        guard spec != .newest else { throw EngineStoreError.isTheNewest(spec.title) }
         guard installed().count > 1 else { throw EngineStoreError.isTheOnlyOne }
         guard defaultEngine() != spec else { throw EngineStoreError.isTheDefault(spec.title) }
         let fm = FileManager.default
@@ -140,11 +143,9 @@ public struct EngineStore: Sendable {
             NtdllPatch(paths: paths, spec: spec).output(arch: "x86_64").deletingLastPathComponent().deletingLastPathComponent(),
             runner.stagedNtdll,
             runner.defaultsFile,
-            paths.downloads.appending(path: spec.pin.name),
+            paths.downloads.appending(path: Pins.engineDownloadName(version: spec.versionOnDisk(paths))),
         ]
-        for url in leftovers where fm.fileExists(atPath: url.path) {
-            try fm.trashItem(at: url, resultingItemURL: nil)
-        }
+        for url in leftovers where fm.fileExists(atPath: url.path) { try disposal.run(url) }
         try InstallRecord.write(paths: paths)
     }
 }

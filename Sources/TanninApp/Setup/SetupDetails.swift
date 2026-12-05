@@ -84,7 +84,7 @@ struct SetupDetails: View {
             guard isDone(step) else { return "Not installed" }
             return "In Applications" + (model.status?.steamBuild.map { ", build \($0)" } ?? "")
         case .engine:
-            return isDone(step) ? "Version \(Pins.engineWine)" : toDownload(step)
+            return isDone(step) ? "Version \(model.status?.engineWine ?? EngineSpec.forSetup.wine)" : toDownload(step)
         case .bridge:
             if isDone(step) { return "Installed" }
             // While the engine is on its way the bridge is simply next.

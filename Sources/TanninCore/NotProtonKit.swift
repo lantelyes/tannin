@@ -22,8 +22,30 @@ public struct NotProtonKit: Sendable {
 
     public init(paths: Paths = .live) { self.paths = paths }
 
-    /// The unpacked `payload` folder from the release, kept untouched.
-    public var payload: URL { paths.kit.appending(path: "notproton-\(Pins.notProtonVersion)/payload") }
+    /// The NotProton release whose files are staged for the add-on, or nil when nothing is staged yet.
+    public var stagedVersion: String? {
+        let fm = FileManager.default
+        if let text = try? String(contentsOf: versionNote, encoding: .utf8) {
+            let version = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !version.isEmpty { return version }
+        }
+        // Tannin up to 0.7 kept no note of it, and only ever installed one release.
+        let earlier = payload(of: Pins.notProtonEarlierVersion).appending(path: "notproton.dylib")
+        let staged = bridge.appending(path: "steam.exe")
+        return fm.fileExists(atPath: earlier.path) && fm.fileExists(atPath: staged.path) ? Pins.notProtonEarlierVersion : nil
+    }
+
+    /// The release this Mac is using: the staged one, or the one Tannin installs now when there is none yet.
+    public var version: String { stagedVersion ?? Pins.notProtonVersion }
+    /// True when an earlier release is staged and "Update Steam Play" has not replaced it yet.
+    public var isBehind: Bool { version != Pins.notProtonVersion }
+
+    var versionNote: URL { paths.kit.appending(path: "staged-version") }
+    func folder(of version: String) -> URL { paths.kit.appending(path: "notproton-\(version)") }
+    func payload(of version: String) -> URL { folder(of: version).appending(path: "payload") }
+
+    /// The unpacked `payload` folder of the release in use, kept untouched.
+    public var payload: URL { payload(of: version) }
     public var addonDylib: URL { payload.appending(path: "notproton.dylib") }
     public var bridge: URL { paths.notproton.appending(path: "bridge") }
 
@@ -45,9 +67,17 @@ public struct NotProtonKit: Sendable {
         try unpack(WorkContext(quiet: quiet))
     }
 
+    /// An earlier release that is already here counts as unpacked; `unpackCurrent` is what brings the new one.
     public func unpack(_ context: WorkContext) throws {
         if isUnpacked { return }
+        try unpackCurrent(context)
+    }
+
+    /// Downloads and unpacks the release Tannin installs now, beside an earlier one if there is one.
+    func unpackCurrent(_ context: WorkContext) throws {
+        let destination = payload(of: Pins.notProtonVersion)
         let fm = FileManager.default
+        if fm.fileExists(atPath: destination.appending(path: "notproton.dylib").path) { return }
         let zip = try Downloader(paths: paths).fetch(Pins.notProton, context)
         let staging = paths.kit.appending(path: ".unpack-\(UUID().uuidString)")
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -58,16 +88,19 @@ public struct NotProtonKit: Sendable {
         guard fm.fileExists(atPath: source.appending(path: "notproton.dylib").path) else {
             throw KitError.payloadMissing("payload/notproton.dylib")
         }
-        let destination = payload
         try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
         try fm.moveItem(at: source, to: destination)
     }
 
     /// Copies signatures, bridge, helpers and fonts into the folder the Steam add-on reads.
-    public func stage() throws {
-        guard isUnpacked else { throw KitError.notUnpacked }
+    public func stage() throws { try stage(version: version) }
+
+    /// Stages one unpacked release and notes which it is, so a later Tannin knows what this Mac is on.
+    func stage(version: String) throws {
+        let payload = self.payload(of: version)
         let fm = FileManager.default
+        guard fm.fileExists(atPath: payload.appending(path: "notproton.dylib").path) else { throw KitError.notUnpacked }
         let target = paths.notproton
         try fm.createDirectory(at: target, withIntermediateDirectories: true)
 
@@ -106,7 +139,11 @@ public struct NotProtonKit: Sendable {
             if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
             try fm.copyItem(at: fonts, to: destination)
         }
+        try version.write(to: versionNote, atomically: true, encoding: .utf8)
     }
+
+    /// What `stage` writes into the add-on's folder, for keeping a copy of before it is replaced.
+    static let stagedItems = ["bridge", "signatures", "overlay-shim.dylib", "iconmaker", "appinfo", "fonts"]
 
     /// Downloads Valve's packages from Valve's servers and places the pinned files in the bridge folder.
     public func installValveFiles(quiet: Bool = false) throws {

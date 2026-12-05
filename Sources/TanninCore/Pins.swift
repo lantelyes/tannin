@@ -24,17 +24,24 @@ public struct ValveFile: Sendable, Equatable {
 }
 
 public enum Pins {
-    /// Wine engine: CrossOver 26.3 changes on Wine 11.19, built by public CI.
-    public static let engine = Pin(
-        name: "winecx-gptk-4.8.3-Libraries.tar.gz",
-        urls: ["https://github.com/frankea/winecx-gptk/releases/download/runtime-v4.8.3/Libraries.tar.gz"],
-        sha256: "08ffabd7b7c352470faee2b1d51061b341316e401439ca805c5302acc2fb8818",
-        size: 479_015_992
+    /// Wine 11.23 with the CrossOver 26.3 changes, built by public CI. What setup installs on a new Mac.
+    public static let engine1123 = Pin(
+        name: "winecx-gptk-4.9.0-Libraries.tar.gz",
+        urls: ["https://github.com/dappermint/winecx-gptk/releases/download/runtime-v4.9.0/Libraries.tar.gz"],
+        sha256: "9842da3ec082536a8b872dced01575eeb67fab42a2834bf9b00db82bdeba1717",
+        size: 478_481_396
     )
-    public static let engineVersion = "4.8.3"
-    public static let engineWine = "11.19"
 
-    /// The engine before it: CrossOver sources on Wine 11.17. Offered beside the newest one, never instead of it.
+    /// Wine 11.19 with the CrossOver 26.3 changes. Build 4.8.11 took the place of 4.8.3, which Tannin up to 0.7
+    /// installed: the same Wine and CrossOver sources with seven more fixes.
+    public static let engine1119 = Pin(
+        name: "winecx-gptk-4.8.11-Libraries.tar.gz",
+        urls: ["https://github.com/frankea/winecx-gptk/releases/download/runtime-v4.8.11/Libraries.tar.gz"],
+        sha256: "3eaf9e3679942b614ad7360ee99edbdb4fd4e053653d1adefa680b3d4307b852",
+        size: 479_018_320
+    )
+
+    /// CrossOver sources on Wine 11.17, the oldest version on offer.
     public static let engine1117 = Pin(
         name: "winecx-gptk-4.7.3-Libraries.tar.gz",
         urls: ["https://github.com/dappermint/winecx-gptk/releases/download/runtime-v4.7.3/Libraries.tar.gz"],
@@ -42,18 +49,25 @@ public enum Pins {
         size: 461_131_598
     )
 
+    /// The name an engine download is kept under, which is also how an earlier build's download is found again.
+    public static func engineDownloadName(version: String) -> String { "winecx-gptk-\(version)-Libraries.tar.gz" }
+
     /// NotProton release: Steam add-on, Steam bridge, signatures, helpers.
     public static let notProton = Pin(
-        name: "NotProton-1.2.6.zip",
-        urls: ["https://github.com/NotProtonNot/NotProton/releases/download/v1.2.6/NotProton.zip"],
-        sha256: "595e6d6293a8372dd06c4fce423df39764c5986fb1577cd3af1ee3296ea0188a",
-        size: 73_533_382
+        name: notProtonDownloadName(version: notProtonVersion),
+        urls: ["https://github.com/NotProtonNot/NotProton/releases/download/v1.2.9/NotProton.zip"],
+        sha256: "6837e38327e904dd60ef6dbeb06afa8e0c48233c8632e0a60365c88928237a69",
+        size: 73_655_274
     )
-    public static let notProtonVersion = "1.2.6"
+    public static let notProtonVersion = "1.2.9"
+    /// The release every Tannin up to 0.7 installed. An install with no note of its version is on this one.
+    public static let notProtonEarlierVersion = "1.2.6"
+    public static func notProtonDownloadName(version: String) -> String { "NotProton-\(version).zip" }
     public static let notProtonPayloadPath =
         "NotProton.app/Contents/Resources/NotProtonApp_NotProtonApp.bundle/Contents/Resources/payload"
 
-    // Valve's own files, from Valve's CDN. Hashes copied from NotProton v1.2.6 `valve-packages.manifest`.
+    // Valve's own files, from Valve's CDN. Hashes copied from NotProton's `valve-packages.manifest`, which is
+    // the same in v1.2.6 and v1.2.9.
     private static let valveBases = [
         "https://client-update.akamai.steamstatic.com",
         "https://steamcdn-a.akamaihd.net/client",
@@ -107,6 +121,10 @@ public enum Pins {
     public static let valveTeamID = "MXGJJ98X76"
     public static let steamBundleID = "com.valvesoftware.steam"
 
+    /// The newest Steam client build Tannin has been tried with. A newer one usually works; the Steam Play page
+    /// says so when Steam has moved past it.
+    public static let steamTriedBuild = "1794536281"
+
     /// Every pin, for sanity tests.
-    public static let all: [Pin] = [engine, engine1117, notProton, valveLinux, valveWin64, steamBundle]
+    public static let all: [Pin] = [engine1123, engine1119, engine1117, notProton, valveLinux, valveWin64, steamBundle]
 }

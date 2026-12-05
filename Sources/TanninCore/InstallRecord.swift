@@ -2,7 +2,7 @@ import Foundation
 
 /// The version of Tannin this code is. Kept equal to the `VERSION` file by a test.
 public enum TanninVersion {
-    public static let current = "0.7.0"
+    public static let current = "0.8.0"
 }
 
 /// What Tannin has installed and from which versions, written whenever it builds or changes those parts.
@@ -12,7 +12,11 @@ public enum TanninVersion {
 /// runners can be listed later.
 public struct InstallRecord: Codable, Sendable, Equatable {
     public struct Shared: Codable, Sendable, Equatable {
+        /// The NotProton release whose bridge is staged, which every runner is built with.
         public var bridgeVersion: String
+        /// The NotProton release the add-on inside Steam came from. Nil while Steam Play is off, and in records
+        /// written before 0.8.
+        public var addonVersion: String?
     }
 
     public struct RunnerEntry: Codable, Sendable, Equatable {
@@ -48,12 +52,13 @@ public struct InstallRecord: Codable, Sendable, Equatable {
                 ntdll[arch] = try? Hashing.sha256(of: runner.root.appending(path: "lib/wine/\(arch)-windows/ntdll.dll"))
             }
             return RunnerEntry(
-                tool: spec.toolName, build: spec.build, engineVersion: spec.version, wineVersion: spec.wine,
+                tool: spec.toolName, build: spec.build, engineVersion: spec.versionOnDisk(paths), wineVersion: spec.wine,
                 ntdll: ntdll, d3dMetalVersion: D3DMetalLink(paths: paths, spec: spec).linkedVersion(),
                 dxmtVersion: LayerStore.dxmtVersion, dxvkVersion: LayerStore.dxvkVersion, tannin: TanninVersion.current
             )
         }
-        return entries.isEmpty ? nil : InstallRecord(shared: Shared(bridgeVersion: Pins.notProtonVersion), runners: entries)
+        let shared = Shared(bridgeVersion: NotProtonKit(paths: paths).version, addonVersion: SteamAddon(paths: paths).installedVersion())
+        return entries.isEmpty ? nil : InstallRecord(shared: shared, runners: entries)
     }
 
     /// Writes the record of what is on disk now.

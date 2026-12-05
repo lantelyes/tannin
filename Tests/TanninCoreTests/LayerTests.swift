@@ -7,7 +7,7 @@ private func makeEngine() throws -> Paths {
     let fm = FileManager.default
     let home = fm.temporaryDirectory.appending(path: "tannin-layers-\(UUID().uuidString)")
     let paths = Paths(home: home, steamApp: home.appending(path: "Applications/Steam.app"))
-    let engine = Engine(paths: paths)
+    let engine = Engine(paths: paths, spec: .wine1119)
     func write(_ url: URL, _ data: Data) throws {
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url)
@@ -50,7 +50,7 @@ private func dll(_ label: String, builtin: Bool) -> Data {
     @Test func buildsTheTreesAndBothDescriptors() throws {
         let paths = try makeEngine()
         defer { try? FileManager.default.removeItem(at: paths.home) }
-        let layers = LayerStore(paths: paths)
+        let layers = LayerStore(paths: paths, spec: .wine1119)
         #expect(!layers.isPrepared)
         try layers.prepare()
         #expect(layers.isPrepared)
@@ -72,7 +72,7 @@ private func dll(_ label: String, builtin: Bool) -> Data {
         #expect(variants.contains("[tannin-plain]"))
         #expect(variants.contains("src = \(layers.root.path)/dxmt"))
         #expect(variants.contains("remove = x86_64-windows/d3d12.dll"))
-        #expect(variants.components(separatedBy: "build = \(Runner.build)").count == 3)
+        #expect(variants.components(separatedBy: "build = \(EngineSpec.wine1119.build)").count == 3)
         let plugins = try String(contentsOf: paths.notproton.appending(path: "plugins/tannin.conf"), encoding: .utf8)
         #expect(plugins.contains("[NOTPROTON_TANNIN_DXVK]"))
         #expect(plugins.contains("overrides = d3d11,d3d10core=n,b"))
@@ -86,19 +86,19 @@ private func dll(_ label: String, builtin: Bool) -> Data {
     @Test func aMissingOrUnexpectedEngineFileChangesNothing() throws {
         let paths = try makeEngine()
         defer { try? FileManager.default.removeItem(at: paths.home) }
-        try FileManager.default.removeItem(at: Engine(paths: paths).root.appending(path: "DXVK/x64/d3d11.dll"))
-        #expect(throws: LayerError.self) { try LayerStore(paths: paths).prepare() }
+        try FileManager.default.removeItem(at: Engine(paths: paths, spec: .wine1119).root.appending(path: "DXVK/x64/d3d11.dll"))
+        #expect(throws: LayerError.self) { try LayerStore(paths: paths, spec: .wine1119).prepare() }
         #expect(!FileManager.default.fileExists(atPath: paths.notproton.appending(path: "variants/tannin.conf").path))
-        #expect(!FileManager.default.fileExists(atPath: LayerStore(paths: paths).root.path))
+        #expect(!FileManager.default.fileExists(atPath: LayerStore(paths: paths, spec: .wine1119).root.path))
     }
 
     @Test func putsDXMTIntoARunnerAndTakesItOutAgain() throws {
         let paths = try makeEngine()
         defer { try? FileManager.default.removeItem(at: paths.home) }
-        let layers = LayerStore(paths: paths)
-        let runner = Runner(paths: paths).root
+        let layers = LayerStore(paths: paths, spec: .wine1119)
+        let runner = Runner(paths: paths, spec: .wine1119).root
         try Shell.check("/bin/mkdir", ["-p", runner.deletingLastPathComponent().path])
-        try Shell.check("/bin/cp", ["-R", Engine(paths: paths).wine.path, runner.path])
+        try Shell.check("/bin/cp", ["-R", Engine(paths: paths, spec: .wine1119).wine.path, runner.path])
 
         #expect(!layers.runnerHasDXMT(runner, arch: "i386"))
         try layers.putDXMT(into: runner, arch: "i386")
@@ -297,14 +297,14 @@ private func dll(_ label: String, builtin: Bool) -> Data {
     @Test func aBuiltRunnerIsRecordedAndReadBack() throws {
         let paths = try makeEngine()
         defer { try? FileManager.default.removeItem(at: paths.home) }
-        let runner = Runner(paths: paths).root
+        let runner = Runner(paths: paths, spec: .wine1119).root
         try Shell.check("/bin/mkdir", ["-p", runner.deletingLastPathComponent().path])
-        try Shell.check("/bin/cp", ["-R", Engine(paths: paths).wine.path, runner.path])
+        try Shell.check("/bin/cp", ["-R", Engine(paths: paths, spec: .wine1119).wine.path, runner.path])
         try InstallRecord.write(paths: paths)
         let record = try #require(InstallRecord.read(paths: paths))
         #expect(record == InstallRecord.current(paths: paths))
         #expect(record.shared.bridgeVersion == Pins.notProtonVersion)
-        #expect(record.runners.map(\.tool) == [Runner.toolName])
+        #expect(record.runners.map(\.tool) == [EngineSpec.wine1119.toolName])
         #expect(record.runners.first?.d3dMetalVersion == nil)
         #expect(record.runners.first?.tannin == TanninVersion.current)
         #expect(record.runners.first?.ntdll.keys.sorted() == ["i386", "x86_64"])
@@ -337,11 +337,11 @@ private func makeEngines(_ specs: [EngineSpec]) throws -> Paths {
 }
 
 @Suite struct EngineSpecTests {
-    @Test func everyEngineHasItsOwnNamesAndTheNewestKeepsTheOldOnes() {
-        #expect(EngineSpec.newest.toolName == "notproton-tannin")
-        #expect(EngineSpec.newest.build == "tannin-1")
-        #expect(EngineSpec.newest.dxmtVariant == "tannin-dxmt")
-        #expect(EngineSpec.newest.dxvkPlugin == "NOTPROTON_TANNIN_DXVK")
+    @Test func everyEngineHasItsOwnNamesAndWine1119KeepsTheOldOnes() {
+        #expect(EngineSpec.wine1119.toolName == "notproton-tannin")
+        #expect(EngineSpec.wine1119.build == "tannin-1")
+        #expect(EngineSpec.wine1119.dxmtVariant == "tannin-dxmt")
+        #expect(EngineSpec.wine1119.dxvkPlugin == "NOTPROTON_TANNIN_DXVK")
         #expect(EngineSpec.wine1117.dxmtVariant == "tannin-dxmt-1117")
         #expect(EngineSpec.wine1117.dxvkPlugin == "NOTPROTON_TANNIN_DXVK_1117")
         for keyPath: KeyPath<EngineSpec, String> in [\.version, \.wine, \.build, \.toolName, \.dxmtVariant, \.plainVariant, \.dxvkPlugin] {
@@ -370,7 +370,7 @@ private func makeEngines(_ specs: [EngineSpec]) throws -> Paths {
         #expect(on1117 == "NOTPROTON_RUNNER_VARIANT=tannin-plain-1117 NOTPROTON_TANNIN_DXVK_1117=1 DXVK_ASYNC=1 %command%")
         // Read back as the same layer whichever engine wrote it, and rewritten cleanly for another engine.
         #expect(GameSettings(parsing: on1117) == dxvk)
-        #expect(GameSettings(parsing: on1117).launchOptions(merging: on1117, engine: .newest)
+        #expect(GameSettings(parsing: on1117).launchOptions(merging: on1117, engine: .wine1119)
             == "NOTPROTON_RUNNER_VARIANT=tannin-plain NOTPROTON_TANNIN_DXVK=1 DXVK_ASYNC=1 %command%")
     }
 }
@@ -452,24 +452,24 @@ private func makeEngines(_ specs: [EngineSpec]) throws -> Paths {
         let paths = try makeEngine()
         defer { try? FileManager.default.removeItem(at: paths.home) }
         // A runner as it is with D3DMetal in it: Wine's own files on the 64-bit side, and the mark.
-        let runner = Runner(paths: paths).root
+        let runner = Runner(paths: paths, spec: .wine1119).root
         try Shell.check("/bin/mkdir", ["-p", runner.deletingLastPathComponent().path])
-        try Shell.check("/bin/cp", ["-R", Engine(paths: paths).wine.path, runner.path])
+        try Shell.check("/bin/cp", ["-R", Engine(paths: paths, spec: .wine1119).wine.path, runner.path])
         _ = try importCopy("4.0b3", into: paths)
         let marker = runner.appending(path: "lib/external/.tannin-d3dmetal")
         try FileManager.default.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
         try "4.0b3".write(to: marker, atomically: true, encoding: .utf8)
         let store = EngineStore(paths: paths, gameIsRunning: { false }, disposal: .delete)
-        #expect(store.installed() == [.newest])
+        #expect(store.installed() == [.wine1119])
         #expect(store.d3dMetal()?.version == "4.0b3")
-        #expect(D3DMetalLink(paths: paths).linkedVersion() == "4.0b3")
+        #expect(D3DMetalLink(paths: paths, spec: .wine1119).linkedVersion() == "4.0b3")
 
         try store.removeD3DMetal()
         #expect(store.d3dMetal() == nil)
-        #expect(D3DMetalLink(paths: paths).linkedVersion() == nil)
+        #expect(D3DMetalLink(paths: paths, spec: .wine1119).linkedVersion() == nil)
         #expect(GPTK(paths: paths).imported().isEmpty)
         // Without D3DMetal the 64-bit side needs DXMT to be of any use.
-        #expect(LayerStore(paths: paths).runnerHasDXMT(runner, arch: "x86_64"))
+        #expect(LayerStore(paths: paths, spec: .wine1119).runnerHasDXMT(runner, arch: "x86_64"))
     }
 
     @Test func nothingChangesWhileAGameIsRunning() throws {
