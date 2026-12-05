@@ -152,6 +152,8 @@ copies only D3DMetal, and doesn't change the disk image.
 - Older games that need a 4:3 resolution such as 1024 × 768 can't run full screen on a Mac display.
   Turn on Fixed Window on the game's page to run them in a window of that size.
 - The Steam overlay, achievements, and cloud saves haven't been tested with 32-bit games.
+- The first time you start a game on a Wine version you just installed, it may not open. Click
+  Play again.
 - When Steam updates to a build Tannin doesn't support yet, Steam Play turns off until Tannin is
   updated, and Tannin tells you. Mac games keep working.
 - Tannin is signed locally and isn't notarized, so macOS may ask for its permissions again after each

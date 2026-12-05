@@ -843,6 +843,29 @@ every answer the user gave are in `~/.claude/plans/make-me-s-plan-velvet-ember-o
   its signature and Info.plist did not change.
 - 128 tests pass (thirteen new, three of them the real-download runs above).
 
+- **The user's try, the same day, with the build from this branch on their real install** (read from the logs
+  afterwards; I started nothing):
+  - Update Steam Play pressed in the app: the install went from 4.8.3 and 1.2.6 to 4.8.11 and 1.2.9, and the
+    record reads bridge 1.2.9, add-on 1.2.9, D3DMetal 4.0b3 in the runner. Steam started again on build
+    1794536281 with `steamclient.dylib 18/18 signatures resolved` and 13/13 hooks installed.
+  - Wine 11.23 installed from Engines & Renderers, and Shift At Midnight (appid 3722330, Unity 6, 64-bit,
+    Direct3D 11 at level 11.1 on D3DMetal) pinned to it. The game's own log shows the Steam bridge answering
+    (`Creating new SteamManager game object`, the user's Steam ID). The user: "its working, it just took a
+    while... all looks good".
+  - **Its first start was stopped by the add-on's launch script**: `=== aborted during launcher bundle (exit 1)
+    before launch ===`, straight after `icon built from …`. That start had first built the prefix template for
+    the new runner and cloned the game's prefix from it. The second start, a minute and a half later, went
+    through (`game's wine.app updated`, `launcher bundle updated`) and the user quit it after 78 s on a black
+    screen; the third ran for two minutes. The cause of the stop was not found: the script runs under
+    `set -e`, and no line of its per-game runner step was written to the log. The user chose to release with
+    it in the README's known limits.
+  - Every start logs `=== bridge missing npload.so ===`. That file is the plugin loader for the FEX detours,
+    which Tannin does not stage; games start without it.
+  - A black screen for a while is the game's intro video: its log has `WindowsVideoMedia error 0x80004002 …
+    Querying IUnknown interface on D3D11 device` and falls back to software decoding.
+  - **Not tried by anyone:** a game on Wine 11.19 since its build became 4.8.11 (LEGO Builder's Journey last
+    ran on 2026-11-18), a 32-bit game on either new engine, DXMT or DXVK on Wine 11.23.
+
 **Not done, by the user's choice:** no game was started by me on any of this; the user tries the games with a
 build from this branch on their real install before any release. Nothing was tried on the Steam beta.
 **Not known:** whether the add-on's launch script rebuilds a game's per-game runner copy after the engine
