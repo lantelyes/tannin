@@ -100,7 +100,7 @@ import Testing
         let before = try VDF.load(paths.steamConfig)
 
         try config.setCompatTool(appID: "1544360", enabled: true)
-        #expect(config.compatTool(appID: "1544360") == "notproton-tannin")
+        #expect(config.compatTool(appID: "1544360") == EngineSpec.forSetup.toolName)
         let after = try VDF.load(paths.steamConfig)
         #expect(after.value(at: ["InstallConfigStore", "SteamID"])?.string == "12345")
         #expect(after.value(at: ["InstallConfigStore", "Software", "Valve", "Steam", "AutoUpdateWindowEnabled"])?.string == "0")
@@ -169,7 +169,11 @@ import Testing
     }
 
     @Test func runnerToolsLineIsWhatTheAddonAccepts() {
-        let fields = Runner.toolsLine.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+        for spec in EngineSpec.all { check(Runner.toolsLine(for: spec)) }
+    }
+
+    private func check(_ toolsLine: String) {
+        let fields = toolsLine.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
         #expect(fields.count == 4)
         #expect(fields[0].hasPrefix("notproton"))
         #expect(fields[0].lowercased().contains("proton"))
@@ -179,7 +183,7 @@ import Testing
     }
 
     @Test func ntdllPinsAreFullHashes() {
-        for pin in NtdllPatch.pins {
+        for pin in NtdllPatch.pinsByVersion.values.joined() {
             #expect(pin.cleanSHA256.count == 64 && pin.patchedSHA256.count == 64 && pin.detourSHA256.count == 64)
             #expect(pin.cleanSHA256 != pin.patchedSHA256)
         }

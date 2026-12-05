@@ -13,7 +13,17 @@ public struct Paths: Sendable {
         self.steamApp = steamApp
     }
 
-    public static let live = Paths()
+    /// This Mac's own home folder and Steam.
+    ///
+    /// Development aid: TANNIN_HOME and TANNIN_STEAM_APP point Tannin at another home folder and another
+    /// Steam.app, so setup and updates can be run from nothing without disturbing a working install. With
+    /// another Steam.app, Tannin leaves the real Steam alone: see `SteamAddon.isTheRealSteam`.
+    public static let live: Paths = {
+        let environment = ProcessInfo.processInfo.environment
+        guard let home = environment["TANNIN_HOME"], !home.isEmpty else { return Paths() }
+        let steam = environment["TANNIN_STEAM_APP"].map { URL(fileURLWithPath: $0) } ?? Paths().steamApp
+        return Paths(home: URL(fileURLWithPath: home), steamApp: steam)
+    }()
 
     public var appSupport: URL { home.appending(path: "Library/Application Support") }
     public var userDownloads: URL { home.appending(path: "Downloads") }

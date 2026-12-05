@@ -61,8 +61,8 @@ struct SetupWait: View {
         case .working:
             switch work.stage {
             case .rosetta: "Installing Rosetta…"
-            case .engineDownload: "Downloading Wine \(Pins.engineWine)"
-            case .engineUnpack: "Verifying and unpacking Wine \(Pins.engineWine)…"
+            case .engineDownload: "Downloading Wine \(EngineSpec.forSetup.wine)"
+            case .engineUnpack: "Verifying and unpacking Wine \(EngineSpec.forSetup.wine)…"
             case .bridgePrepare: "Preparing the Steam bridge…"
             case .bridgeDownload: "Downloading the Steam bridge"
             case .bridgeBuild: "Building the Steam bridge…"

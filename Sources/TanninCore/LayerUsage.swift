@@ -50,7 +50,9 @@ public enum LayerUsage: String, Sendable, Equatable {
         // The layers announce themselves when the game starts, so the start of the log is enough.
         guard let data = try? handle.read(upToCount: 2_000_000), let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return nil }
         let onBaseRunner = !lastSessionUsedVariant(appID: appID, paths: paths)
-        let possible = is32Bit == false && onBaseRunner && D3DMetalLink(paths: paths).linkedVersion() != nil
+        let store = EngineStore(paths: paths)
+        let engine = store.engine(for: appID) ?? store.main()
+        let possible = is32Bit == false && onBaseRunner && D3DMetalLink(paths: paths, spec: engine).linkedVersion() != nil
         return reading(wineLog: text, d3dMetalPossible: possible)
     }
 

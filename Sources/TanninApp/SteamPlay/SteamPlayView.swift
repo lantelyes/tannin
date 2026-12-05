@@ -98,12 +98,13 @@ struct SteamPlayView: View {
 
     private func steamPlayCaption(_ status: TanninStatus) -> String {
         let build = status.steamBuild.map { " Build \($0)." } ?? ""
+        let newerBuild = status.steamBuild.map { " Build \($0) is newer than the last one tested with Tannin." } ?? ""
         switch status.steamPlay {
         case .off: return "Steam is unmodified." + build
         case let .foreign(value): return "Tannin won’t replace it. Remove the other tool first. (\(value))"
         case .on:
             switch status.addonLoaded {
-            case true?: return "Loaded when Steam last started." + build
+            case true?: return "Loaded when Steam last started." + (status.steamIsNewerThanTested ? newerBuild : build)
             case false?: return "Steam updated to a build Tannin doesn’t support yet." + build
             case nil: return "Takes effect the next time Steam starts." + build
             }

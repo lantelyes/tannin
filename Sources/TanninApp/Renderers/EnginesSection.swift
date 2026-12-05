@@ -59,7 +59,7 @@ struct EnginesSection: View {
             }
         } else if row.isInstalled {
             Text(installedCaption(row))
-        } else if row.spec == .newest, !setupHasInstalledAnEngine {
+        } else if row.spec == .forSetup, !setupHasInstalledAnEngine {
             Text("\(row.spec.note) Setup downloads it.")
         } else {
             Text("\(row.spec.note) \(row.spec.downloadSize) to download.")
@@ -83,7 +83,7 @@ struct EnginesSection: View {
                     .disabled(progress.download?.isVerifying == true)
             }
         } else if !row.isInstalled {
-            if row.spec == .newest, !setupHasInstalledAnEngine {
+            if row.spec == .forSetup, !setupHasInstalledAnEngine {
                 Text("Not installed").foregroundStyle(.secondary)
             } else {
                 Button("Install") { Task { await model.installEngine(row.spec) } }
@@ -103,7 +103,7 @@ struct EnginesSection: View {
                     removing = row
                     isRemoving = true
                 }
-                .disabled(row.isDefault || row.spec == .newest)
+                .disabled(row.isDefault)
             }
             .labelStyle(.iconOnly)
             .menuIndicator(.hidden)

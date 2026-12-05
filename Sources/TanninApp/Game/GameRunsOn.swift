@@ -53,7 +53,7 @@ struct GameRunsOn: View {
         }
     }
 
-    private var defaultEngine: EngineSpec { model.engines.first(where: \.isDefault)?.spec ?? .newest }
+    private var defaultEngine: EngineSpec { model.engines.first(where: \.isDefault)?.spec ?? .forSetup }
     private var engine: GameEngine { model.gameEngines[game.appID] ?? GameEngine(pin: nil, runsOn: defaultEngine) }
 
     private func isInstalled(_ spec: EngineSpec) -> Bool { model.engines.contains { $0.spec == spec && $0.isInstalled } }

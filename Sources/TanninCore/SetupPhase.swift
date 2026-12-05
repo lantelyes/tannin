@@ -154,7 +154,7 @@ extension Setup {
     /// What each step downloads, in the order it is fetched.
     public static func downloads(for step: Step) -> [Pin] {
         switch step {
-        case .engine: [Pins.engine]
+        case .engine: [EngineSpec.forSetup.pin]
         case .bridge: [Pins.notProton, Pins.valveLinux, Pins.valveWin64]
         case .rosetta, .steam, .steamPlay: []
         }

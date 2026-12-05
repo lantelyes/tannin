@@ -24,6 +24,10 @@ final class AppModel {
     /// What an earlier Tannin installed that this one would bring up to date.
     private(set) var upkeep: [Upkeep.Item] = []
     private(set) var upkeepProgress: UpkeepProgress?
+    /// The download "Update Steam Play" is on, while it is downloading.
+    private(set) var upkeepDownload: DownloadProgress?
+    /// What "Update Steam Play" still has to download.
+    private(set) var upkeepDownloadBytes: Int64 = 0
     /// Which graphics layer each installed game last ran on, where its log says.
     private(set) var layerUsage: [String: LayerUsage] = [:]
     /// The Wine engine's size on disk, worked out once.
@@ -105,7 +109,9 @@ final class AppModel {
     }
 
     /// The engine a game runs on, for writing its launch options.
-    func engine(for appID: String) -> EngineSpec { gameEngines[appID]?.runsOn ?? .newest }
+    func engine(for appID: String) -> EngineSpec {
+        gameEngines[appID]?.runsOn ?? engines.first(where: \.isDefault)?.spec ?? .forSetup
+    }
     /// True once a second engine is installed, which is when a game can be given a Wine version of its own.
     var hasSeveralEngines: Bool { engines.count(where: \.isInstalled) > 1 }
     var problem: SteamPlayProblem? { status.flatMap(SteamPlayProblem.init) }
@@ -191,7 +197,7 @@ final class AppModel {
             var running: Set<String> = []
             var refused: Set<String> = []
             // Only D3DMetal has Direct3D 12; with it on the Mac there is nothing to say.
-            let d3dMetalIsAdded = D3DMetalLink(paths: paths).linkedVersion() != nil
+            let d3dMetalIsAdded = D3DMetalLink(paths: paths, spec: store.main()).linkedVersion() != nil
             let neededDirect3D12 = d3dMetalIsAdded ? [] : Set(games.filter { GameLogSigns.neededDirect3D12(appID: $0, paths: paths) })
             for appID in games where window.hasEnvironment(appID: appID) {
                 withEnvironment.insert(appID)
@@ -222,8 +228,9 @@ final class AppModel {
                 logLines: LogReader(paths: paths).recentLines(),
                 setup: Setup(paths: paths).states(),
                 upkeep: Upkeep(paths: paths).plan(),
+                upkeepBytes: Upkeep(paths: paths).steamPlayDownloadBytes(),
                 usage: usage,
-                engineSize: needsEngineSize ? Engine(paths: paths).sizeOnDisk() : nil
+                engineSize: needsEngineSize ? Engine(paths: paths, spec: store.main()).sizeOnDisk() : nil
             )
         }.value
         guard !isShowingFixture else { return }
@@ -237,6 +244,7 @@ final class AppModel {
         let states = Dictionary(uniqueKeysWithValues: snapshot.setup.map { ($0.step, $0.state) })
         if setup != states { setup = states }
         if upkeep != snapshot.upkeep { upkeep = snapshot.upkeep }
+        if upkeepDownloadBytes != snapshot.upkeepBytes { upkeepDownloadBytes = snapshot.upkeepBytes }
         if layerUsage != snapshot.usage { layerUsage = snapshot.usage }
         if let size = snapshot.engineSize { engineSize = size }
         if engines != snapshot.engines { engines = snapshot.engines }
@@ -284,6 +292,8 @@ final class AppModel {
         wantedEngines = fixture.wantedEngines
         upkeep = fixture.upkeep
         upkeepProgress = fixture.upkeepProgress
+        upkeepDownload = fixture.upkeepDownload
+        upkeepDownloadBytes = fixture.upkeepDownloadBytes
         layerUsage = fixture.layerUsage
         engineSize = 1_300_000_000
         engines = fixture.engines
@@ -397,7 +407,8 @@ final class AppModel {
         let paths = paths
         await perform("Saving game settings", failure: "Tannin couldn’t save these settings") {
             let config = SteamConfig(paths: paths)
-            let engine = EngineStore(paths: paths).engine(for: appID) ?? .newest
+            let store = EngineStore(paths: paths)
+            let engine = store.engine(for: appID) ?? store.main()
             let existing = config.launchOptions(appID: appID) ?? ""
             let options = settings.launchOptions(merging: existing, engine: engine)
             if options != existing {
@@ -484,12 +495,20 @@ final class AppModel {
         let paths = paths
         activity = "Finishing the update"
         upkeepProgress = .working(item)
+        upkeepDownload = nil
+        let context = WorkContext(quiet: true, progress: { [weak self] progress in
+            Task { @MainActor in
+                guard case .working = self?.upkeepProgress else { return }
+                self?.upkeepDownload = progress
+            }
+        })
         do {
-            try await Task.detached { try Upkeep(paths: paths).run(item) }.value
+            try await Task.detached { try Upkeep(paths: paths).run(item, context) }.value
             upkeepProgress = .finished
         } catch {
             upkeepProgress = .failed(item, String(describing: error))
         }
+        upkeepDownload = nil
         activity = nil
         await refresh()
     }

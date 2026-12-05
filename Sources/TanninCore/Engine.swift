@@ -17,13 +17,17 @@ public struct Engine: Sendable {
     public let paths: Paths
     public let spec: EngineSpec
 
-    public init(paths: Paths = .live, spec: EngineSpec = .newest) {
+    public init(paths: Paths = .live, spec: EngineSpec) {
         self.paths = paths
         self.spec = spec
     }
 
-    /// Where the unpacked, untouched engine lives. Runners are cloned from here.
-    public var root: URL { paths.engines.appending(path: "winecx-\(spec.version)") }
+    /// Where the unpacked, untouched engine lives. Runners are cloned from here. On a Mac that still has an
+    /// earlier release of this engine, this is that release's folder.
+    public var root: URL { Self.root(paths: paths, version: spec.versionOnDisk(paths)) }
+    /// Where the release Tannin installs now goes, whether or not it is there yet.
+    var currentRoot: URL { Self.root(paths: paths, version: spec.version) }
+    static func root(paths: Paths, version: String) -> URL { paths.engines.appending(path: "winecx-\(version)") }
     public var wine: URL { root.appending(path: "Wine") }
 
     /// Files the Steam add-on's launch script and the bridge patch rely on.
@@ -36,8 +40,10 @@ public struct Engine: Sendable {
         "share/wine/wine.inf",
     ]
 
-    public var isInstalled: Bool {
-        Self.requiredFiles.allSatisfy { FileManager.default.fileExists(atPath: wine.appending(path: $0).path) }
+    public var isInstalled: Bool { Self.isComplete(root) }
+
+    private static func isComplete(_ root: URL) -> Bool {
+        requiredFiles.allSatisfy { FileManager.default.fileExists(atPath: root.appending(path: "Wine").appending(path: $0).path) }
     }
 
     /// Downloads (if needed), verifies and unpacks the engine. Safe to run again.
@@ -47,9 +53,19 @@ public struct Engine: Sendable {
     }
 
     /// Downloads (if needed), verifies and unpacks the engine. Safe to run again, and to cancel and run again.
+    /// An earlier release that is already here counts as installed; `installCurrent` is what replaces it.
     @discardableResult
     public func install(_ context: WorkContext) throws -> URL {
         if isInstalled { return root }
+        return try installCurrent(context)
+    }
+
+    /// Downloads (if needed), verifies and unpacks the release Tannin installs now, beside an earlier one if
+    /// there is one. From then on `root` is the new release's folder.
+    @discardableResult
+    func installCurrent(_ context: WorkContext) throws -> URL {
+        let root = currentRoot
+        if Self.isComplete(root) { return root }
         let fm = FileManager.default
         let archive = try Downloader(paths: paths).fetch(spec.pin, context)
 

@@ -3,6 +3,19 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
+## 0.8.0 (not released yet)
+
+- Tannin now sets up a new Mac with Wine 11.23. If you already use Tannin, your games stay on
+  Wine 11.19, and you can install 11.23 from Engines & Renderers.
+- Wine 11.19 is now a newer build with seven fixes, among them audio that follows your output device.
+- The Steam bridge is now NotProton 1.2.9, with support for newer Steam builds and fixes to how game
+  file paths are handled.
+- After you update Tannin, the Steam Play page offers Update Steam Play. It updates the Steam bridge
+  and Wine 11.19 together, a download of about 550 MB. Steam quits during the update, and macOS asks
+  for Steam's permissions again.
+- You can now remove any Wine version except the default.
+- The Steam Play page now says when Steam is on a newer build than the last one tested with Tannin.
+
 ## 0.7.0 (November 19, 2026)
 
 - The setup window now shows the same seven game covers for everyone, in full color. They no longer

@@ -44,6 +44,24 @@ public struct SteamAddon: Sendable {
     static let joystickValue = "0x05ac/0x0004"
 
     public var installedLibrary: URL { paths.steamMacOS.appending(path: "notproton.dylib") }
+    var versionNote: URL { paths.kit.appending(path: "addon-version") }
+
+    /// The NotProton release the add-on inside Steam came from, or nil when Steam Play is off. Tannin up to 0.7
+    /// kept no note of it and only ever installed one release.
+    public func installedVersion() -> String? {
+        guard state() == .on else { return nil }
+        let noted = (try? String(contentsOf: versionNote, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return noted.flatMap { $0.isEmpty ? nil : $0 } ?? Pins.notProtonEarlierVersion
+    }
+
+    /// Throws unless Tannin may change Steam.app. Leaves nothing behind.
+    public func checkCanChangeSteam() throws {
+        let fm = FileManager.default
+        guard SteamInstall(paths: paths).isInstalled else { throw SteamAddonError.steamMissing }
+        let probe = paths.steamMacOS.appending(path: ".tannin-write-probe-\(UUID().uuidString)")
+        guard fm.createFile(atPath: probe.path, contents: nil) else { throw SteamAddonError.notPermitted }
+        try? fm.removeItem(at: probe)
+    }
     var plistBackup: URL { paths.backups.appending(path: "Steam-Info.plist.before-tannin") }
 
     public func state() -> State {
@@ -82,8 +100,14 @@ public struct SteamAddon: Sendable {
 
     // MARK: Steam process
 
+    /// False when Tannin has been pointed at a copy of Steam.app somewhere else (see `Paths.live`). The Steam
+    /// that is running, its permissions and its place in macOS all belong to the real one, so none of those
+    /// are touched on behalf of a copy.
+    var isTheRealSteam: Bool { paths.steamApp.standardizedFileURL.path == Paths().steamApp.standardizedFileURL.path }
+
     /// Asks Steam to quit, then insists. Throws if it is still running afterwards.
     public func stopSteam() throws {
+        guard isTheRealSteam else { return }
         let steam = SteamInstall(paths: paths)
         guard steam.isRunning() else { return }
         _ = try? Shell.run("/usr/bin/open", ["-g", "steam://exit"])
@@ -114,16 +138,15 @@ public struct SteamAddon: Sendable {
         let fm = FileManager.default
         let steam = SteamInstall(paths: paths)
         guard steam.isInstalled else { throw SteamAddonError.steamMissing }
-        let source = NotProtonKit(paths: paths).addonDylib
+        let kit = NotProtonKit(paths: paths)
+        let source = kit.addonDylib
         guard fm.fileExists(atPath: source.path) else { throw SteamAddonError.kitMissing }
         if case let .foreign(value) = state() { throw SteamAddonError.foreignLibrary(value) }
 
         try stopSteam()
 
         // Permission check before changing anything real.
-        let probe = paths.steamMacOS.appending(path: ".tannin-write-probe-\(UUID().uuidString)")
-        guard fm.createFile(atPath: probe.path, contents: nil) else { throw SteamAddonError.notPermitted }
-        try? fm.removeItem(at: probe)
+        try checkCanChangeSteam()
 
         let originalPlist = try Data(contentsOf: paths.steamInfoPlist)
         try fm.createDirectory(at: paths.backups, withIntermediateDirectories: true)
@@ -143,13 +166,20 @@ public struct SteamAddon: Sendable {
             // Put the plist back and take the library out, so Steam is not left loading nothing.
             try? originalPlist.write(to: paths.steamInfoPlist, options: .atomic)
             try? fm.removeItem(at: installedLibrary)
+            try? fm.removeItem(at: versionNote)
             _ = try? sign()
             throw error
         }
+        try? fm.createDirectory(at: paths.kit, withIntermediateDirectories: true)
+        try? kit.version.write(to: versionNote, atomically: true, encoding: .utf8)
+        // The record says which release the add-on inside Steam came from.
+        try? InstallRecord.write(paths: paths)
 
         // The signature changed, so macOS no longer trusts Steam's old input permissions; clear them so it asks again.
-        for service in ["Accessibility", "PostEvent", "ListenEvent"] {
-            _ = try? Shell.run("/usr/bin/tccutil", ["reset", service, Pins.steamBundleID])
+        if isTheRealSteam {
+            for service in ["Accessibility", "PostEvent", "ListenEvent"] {
+                _ = try? Shell.run("/usr/bin/tccutil", ["reset", service, Pins.steamBundleID])
+            }
         }
         registerWithLaunchServices()
     }
@@ -172,6 +202,7 @@ public struct SteamAddon: Sendable {
     }
 
     func registerWithLaunchServices() {
+        guard isTheRealSteam else { return }
         let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
         _ = try? Shell.run(lsregister, ["-f", paths.steamApp.path])
     }
@@ -217,6 +248,8 @@ public struct SteamAddon: Sendable {
             throw error
         }
         registerWithLaunchServices()
+        try? fm.removeItem(at: versionNote)
+        try? InstallRecord.write(paths: paths)
         try UpdateFreeze(paths: paths).set(false)
     }
 }

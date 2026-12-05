@@ -65,7 +65,7 @@ struct D3DMetalCommand: ParsableCommand {
         func run() throws {
             let imported = GPTK().imported().map(\.version)
             print("Added:  \(imported.isEmpty ? "none" : imported.joined(separator: ", "))")
-            print("In use: \(D3DMetalLink().linkedVersion() ?? "none")")
+            print("In use: \(D3DMetalLink(spec: EngineStore().main()).linkedVersion() ?? "none")")
         }
     }
 }
@@ -199,7 +199,7 @@ struct GameCommand: ParsableCommand {
         func run() throws {
             guard appID.allSatisfy(\.isNumber) else { throw ValidationError("The app ID is a number, for example 1544360.") }
             try SteamConfig().setCompatTool(appID: appID, enabled: !clear)
-            print(clear ? "Cleared for \(appID)." : "\(appID) will run with \(Runner.display).")
+            print(clear ? "Cleared for \(appID)." : "\(appID) will run with \(EngineStore().main().display).")
         }
     }
 
@@ -247,7 +247,7 @@ struct GameCommand: ParsableCommand {
                 }
                 settings.upscaling = factor > 0 ? factor : nil
             }
-            let options = settings.launchOptions(merging: existing, engine: EngineStore().engine(for: appID) ?? .newest)
+            let options = settings.launchOptions(merging: existing, engine: EngineStore().engine(for: appID) ?? EngineStore().main())
             try config.setLaunchOptions(appID: appID, options)
             print("Launch options for \(appID): \(options.isEmpty ? "(none)" : options)")
         }
@@ -345,9 +345,10 @@ struct UpkeepCommand: ParsableCommand {
             let plan = Upkeep().plan()
             if plan.isEmpty { print("Everything is up to date.") }
             for item in plan { print("\(item.rawValue): \(item.title). \(item.detail)") }
+            print("Steam bridge \(NotProtonKit().version), add-on in Steam \(SteamAddon().installedVersion() ?? "none")")
             if let record = InstallRecord.read() {
                 for runner in record.runners {
-                    print("Recorded: \(runner.tool), Wine \(runner.wineVersion), D3DMetal \(runner.d3dMetalVersion ?? "none"), built by Tannin \(runner.tannin)")
+                    print("Recorded: \(runner.tool), Wine \(runner.wineVersion) (\(runner.engineVersion)), D3DMetal \(runner.d3dMetalVersion ?? "none"), built by Tannin \(runner.tannin)")
                 }
             } else {
                 print("No install record (an install made by Tannin 0.2, or nothing installed).")
@@ -356,13 +357,24 @@ struct UpkeepCommand: ParsableCommand {
     }
 
     struct Run: ParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Do everything that is behind. Doesn't touch Steam.app.")
+        static let configuration = CommandConfiguration(abstract: "Do everything that is behind. Updating Steam Play quits Steam and signs it again, which needs --yes.")
+
+        @Flag(name: .long, help: "Make changes that quit Steam and sign it again. Without this, they are only listed.")
+        var yes = false
+
         func run() throws {
             let upkeep = Upkeep()
             let plan = upkeep.plan()
             if plan.isEmpty { print("Everything is up to date."); return }
+            if plan.contains(where: \.needsSteamClosed), !yes {
+                for item in plan { print("\(item.title). \(item.detail)") }
+                let bytes = upkeep.steamPlayDownloadBytes()
+                if bytes > 0 { print("To download: \(bytes.formatted(.byteCount(style: .file)))") }
+                print("\nNothing was changed. Run again with --yes to proceed.")
+                return
+            }
             for item in plan {
-                try upkeep.run(item)
+                try upkeep.run(item, .terminal)
                 print("Done: \(item.title)")
             }
         }
@@ -380,9 +392,10 @@ struct RenderersCommand: ParsableCommand {
     struct Status: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Show which renderers are in place.")
         func run() {
-            let layers = LayerStore()
-            let runner = Runner().root
-            print("D3DMetal:  \(D3DMetalLink().linkedVersion().map { "\($0), in the runner" } ?? "not added")")
+            let spec = EngineStore().main()
+            let layers = LayerStore(spec: spec)
+            let runner = Runner(spec: spec).root
+            print("D3DMetal:  \(D3DMetalLink(spec: spec).linkedVersion().map { "\($0), in the runner" } ?? "not added")")
             print("DXMT:      \(LayerStore.dxmtVersion), runner 64-bit: \(layers.runnerHasDXMT(runner, arch: "x86_64") ? "yes" : "no"), 32-bit: \(layers.runnerHasDXMT(runner, arch: "i386") ? "yes" : "no")")
             print("DXVK:      \(LayerStore.dxvkVersion)")
             print("Per game:  \(layers.isPrepared ? "ready (\(layers.root.path))" : "not prepared")")
@@ -392,7 +405,7 @@ struct RenderersCommand: ParsableCommand {
     struct Prepare: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Put DXMT into the runner and write the files for choosing a renderer per game. Downloads nothing and doesn't touch Steam.")
         func run() throws {
-            try LayerStore().addToRunner()
+            try LayerStore(spec: EngineStore().main()).addToRunner()
             Status().run()
         }
     }
@@ -421,10 +434,11 @@ struct RunnerCommand: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Assemble the runner from the engine, the patched ntdll and the bridge. Doesn't touch Steam.")
 
         func run() throws {
-            try Runner().build(patch: NtdllPatch())
+            let spec = EngineStore().main()
+            try Runner(spec: spec).build(patch: NtdllPatch(spec: spec))
             // A rebuild starts from a fresh copy of the engine, so put the imported D3DMetal back in.
             if let toolkit = try? GPTK().current() {
-                try D3DMetalLink().link(toolkit)
+                try D3DMetalLink(spec: spec).link(toolkit)
             }
             try Verify().run()
         }
@@ -434,7 +448,7 @@ struct RunnerCommand: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Check everything the Steam add-on's launch script will look for.")
 
         func run() throws {
-            if !printChecks(Runner().verify()) { throw ExitCode(1) }
+            if !printChecks(Runner(spec: EngineStore().main()).verify()) { throw ExitCode(1) }
         }
     }
 }
@@ -451,7 +465,7 @@ struct KitCommand: ParsableCommand {
 
         func run() throws {
             let kit = NotProtonKit()
-            print("NotProton \(Pins.notProtonVersion) release…")
+            print("NotProton \(kit.version) release…")
             try kit.unpack()
             try kit.stage()
             print("Valve client files…")
@@ -548,14 +562,15 @@ struct EngineCommand: ParsableCommand {
     }
 
     struct Install: ParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "Download, verify and unpack the Wine engine (479 MB).")
+        static let configuration = CommandConfiguration(abstract: "Download, verify and unpack the Wine engine (about 480 MB).")
 
         func run() throws {
-            let engine = Engine()
+            let spec = EngineStore().main()
+            let engine = Engine(spec: spec)
             if engine.isInstalled {
                 print("Already installed at \(engine.root.path)")
             } else {
-                print("Downloading Wine engine \(Pins.engineVersion) (Wine \(Pins.engineWine))…")
+                print("Downloading Wine engine \(spec.version) (Wine \(spec.wine))…")
                 try engine.install()
                 print("Installed at \(engine.root.path)")
             }
@@ -567,12 +582,13 @@ struct EngineCommand: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Show the installed engine.")
 
         func run() throws {
-            let engine = Engine()
+            let spec = EngineStore().main()
+            let engine = Engine(spec: spec)
             guard engine.isInstalled else {
                 print("Not installed. Run: tannin engine install")
                 return
             }
-            print("Engine:        winecx-gptk \(Pins.engineVersion)")
+            print("Engine:        winecx-gptk \(spec.versionOnDisk(.live))\(spec.isBehind(.live) ? " (Tannin now installs \(spec.version); run: tannin upkeep run)" : "")")
             print("Reports:       \(try engine.reportedVersion())")
             print("ntdll x86_64:  \(try engine.cleanNtdllHash(arch: "x86_64"))")
             print("ntdll i386:    \(try engine.cleanNtdllHash(arch: "i386"))")

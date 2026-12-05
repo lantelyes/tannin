@@ -39,6 +39,7 @@ struct UpkeepSidebarRow: View {
     private var summary: String {
         model.upkeep.map { item in
             switch item {
+            case .steamPlay: "Steam Play"
             case .graphicsLayers: "Renderers"
             }
         }.joined(separator: ", ")

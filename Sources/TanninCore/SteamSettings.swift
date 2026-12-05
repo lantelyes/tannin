@@ -89,9 +89,9 @@ public struct SteamConfig: Sendable {
         try text.write(to: file, atomically: true, encoding: .utf8)
     }
 
-    /// Tells Steam to run this game with Tannin's runner (or clears that choice).
+    /// Tells Steam to run this game with Tannin's default runner (or clears that choice).
     public func setCompatTool(appID: String, enabled: Bool) throws {
-        try setCompatTool(appID: appID, tool: enabled ? Runner.toolName : nil)
+        try setCompatTool(appID: appID, tool: enabled ? EngineStore(paths: paths).main().toolName : nil)
     }
 
     /// Tells Steam which compatibility tool runs this game. Nil clears the choice, so the game uses the default.

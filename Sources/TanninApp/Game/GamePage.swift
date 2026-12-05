@@ -245,7 +245,7 @@ struct GamePage: View {
 
     // MARK: Moving between Wine versions
 
-    private var defaultWine: String { model.engines.first(where: \.isDefault)?.spec.wine ?? Pins.engineWine }
+    private var defaultWine: String { model.engines.first(where: \.isDefault)?.spec.wine ?? EngineSpec.forSetup.wine }
 
     private var moveTitle: String {
         let target = pendingMove?.spec?.title ?? "the default, Wine \(defaultWine)"

@@ -19,13 +19,9 @@ public struct Runner: Sendable {
     public let paths: Paths
     public let spec: EngineSpec
 
-    /// The newest engine's identity, which is also what Tannin 0.2 and 0.3 installed.
-    public static let build = EngineSpec.newest.build
-    public static let toolName = EngineSpec.newest.toolName
     public static let flavor = "rosetta"
-    public static let display = EngineSpec.newest.display
 
-    public init(paths: Paths = .live, spec: EngineSpec = .newest) {
+    public init(paths: Paths = .live, spec: EngineSpec) {
         self.paths = paths
         self.spec = spec
     }
@@ -49,7 +45,6 @@ public struct Runner: Sendable {
 
     static let layersCheck = "Renderers"
 
-    public static var toolsLine: String { toolsLine(for: .newest) }
     public static func toolsLine(for spec: EngineSpec) -> String { "\(spec.toolName)\t\(spec.build)\t\(flavor)\t\(spec.display)" }
     public var toolsLine: String { Self.toolsLine(for: spec) }
 
@@ -151,7 +146,7 @@ public struct Runner: Sendable {
             ? Check("Runner files", .ok, "All \(required.count) present in \(root.path)")
             : Check("Runner files", .broken, "Missing: \(missing.joined(separator: ", "))"))
 
-        for pin in NtdllPatch.pins(for: spec) {
+        for pin in NtdllPatch(paths: paths, spec: spec).pins {
             let live = root.appending(path: "lib/wine/\(pin.arch)-windows/ntdll.dll")
             let staged = stagedNtdll.appending(path: "\(pin.arch)-windows/ntdll.dll")
             let hash = try? Hashing.sha256(of: live)

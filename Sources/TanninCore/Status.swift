@@ -39,6 +39,13 @@ public struct TanninStatus: Sendable, Equatable {
         "Wine \(engineWine), " + (d3dMetalVersion.map { "D3DMetal \($0)" } ?? "DXMT \(LayerStore.dxmtVersion)")
     }
 
+    /// True when Steam is on a newer build than the last one Tannin was tested with. Most Steam updates change
+    /// nothing for Steam Play, so this is worth a line and no more.
+    public var steamIsNewerThanTested: Bool {
+        guard let build = steamBuild.flatMap({ Int($0) }), let tested = Int(Pins.steamTriedBuild) else { return false }
+        return build > tested
+    }
+
     public enum Headline: Sendable, Equatable {
         case ready
         case steamPlayOff
@@ -68,8 +75,10 @@ public struct StatusReader: Sendable {
 
     public func read() -> TanninStatus {
         let steam = SteamInstall(paths: paths)
-        let engine = Engine(paths: paths)
-        let runnerChecks = Runner(paths: paths).verify()
+        // The engine games use unless they are given another.
+        let main = EngineStore(paths: paths).main()
+        let engine = Engine(paths: paths, spec: main)
+        let runnerChecks = Runner(paths: paths, spec: main).verify()
         let problems = runnerChecks
             .filter { $0.state == .broken && $0.name != "D3DMetal" }
             .map { "\($0.name): \($0.detail)" }
@@ -82,10 +91,9 @@ public struct StatusReader: Sendable {
             addonLoaded: LogReader(paths: paths).addonLoadedOnLastStart(),
             updateFreeze: UpdateFreeze(paths: paths).isOn,
             engineInstalled: engine.isInstalled,
-            // The engine games use unless they are given another, which is the newest one unless the user chose.
-            engineWine: EngineStore(paths: paths).defaultEngine()?.wine ?? Pins.engineWine,
-            d3dMetalVersion: D3DMetalLink(paths: paths).linkedVersion(),
-            bridgeVersion: Pins.notProtonVersion,
+            engineWine: main.wine,
+            d3dMetalVersion: D3DMetalLink(paths: paths, spec: main).linkedVersion(),
+            bridgeVersion: NotProtonKit(paths: paths).version,
             runnerProblems: engine.isInstalled ? problems : []
         )
     }

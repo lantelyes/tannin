@@ -36,8 +36,12 @@ public struct Setup: Sendable {
         self.rosetta = rosetta
     }
 
+    /// The engine the steps are about: the one this Mac already rests on, or the one setup installs on a Mac
+    /// that has none.
+    var engine: EngineSpec { EngineStore(paths: paths).main() }
+
     private var runnerIsBuilt: Bool {
-        !Runner(paths: paths).verify().contains { $0.state == .broken }
+        !Runner(paths: paths, spec: engine).verify().contains { $0.state == .broken }
     }
 
     public func state(of step: Step) -> State {
@@ -48,12 +52,14 @@ public struct Setup: Sendable {
         case .steam:
             return SteamInstall(paths: paths).isInstalled ? .done("In Applications") : .ready
         case .engine:
-            return Engine(paths: paths).isInstalled ? .done("Wine \(Pins.engineWine)") : .ready
+            let engine = engine
+            return Engine(paths: paths, spec: engine).isInstalled ? .done("Wine \(engine.wine)") : .ready
         case .bridge:
-            guard Engine(paths: paths).isInstalled else { return .waiting("Needs Wine first") }
+            let engine = engine
+            guard Engine(paths: paths, spec: engine).isInstalled else { return .waiting("Needs Wine first") }
             let toolkit = GPTK(paths: paths).imported().last
-            let linked = D3DMetalLink(paths: paths).linkedVersion()
-            if runnerIsBuilt, toolkit == nil || toolkit?.version == linked { return .done("NotProton \(Pins.notProtonVersion)") }
+            let linked = D3DMetalLink(paths: paths, spec: engine).linkedVersion()
+            if runnerIsBuilt, toolkit == nil || toolkit?.version == linked { return .done("NotProton \(NotProtonKit(paths: paths).version)") }
             return .ready
         case .steamPlay:
             switch SteamAddon(paths: paths).state() {
@@ -88,7 +94,7 @@ public struct Setup: Sendable {
     }
 
     public func installEngine(_ context: WorkContext = .terminal) throws {
-        try Engine(paths: paths).install(context)
+        try Engine(paths: paths, spec: engine).install(context)
     }
 
     /// Downloads the Steam add-on, bridge and Valve's client files, then assembles the runner Steam will launch.
@@ -98,10 +104,11 @@ public struct Setup: Sendable {
         try kit.stage()
         try kit.installValveFiles(context)
         try context.cancellation?.check()
-        try Runner(paths: paths).build(patch: NtdllPatch(paths: paths))
+        let engine = engine
+        try Runner(paths: paths, spec: engine).build(patch: NtdllPatch(paths: paths, spec: engine))
         // The runner was rebuilt from a fresh copy of the engine, so put the imported D3DMetal back in.
         if let toolkit = try? GPTK(paths: paths).current() {
-            try D3DMetalLink(paths: paths).link(toolkit)
+            try D3DMetalLink(paths: paths, spec: engine).link(toolkit)
         }
         try InstallRecord.write(paths: paths)
     }
