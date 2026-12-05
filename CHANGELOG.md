@@ -3,7 +3,7 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
-## 0.8.0 (not released yet)
+## 0.8.0 (December 5, 2026)
 
 - Tannin now sets up a new Mac with Wine 11.23. If you already use Tannin, your games stay on
   Wine 11.19, and you can install 11.23 from Engines & Renderers.
