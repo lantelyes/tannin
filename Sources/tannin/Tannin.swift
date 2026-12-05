@@ -345,8 +345,8 @@ struct UpkeepCommand: ParsableCommand {
             let plan = Upkeep().plan()
             if plan.isEmpty { print("Everything is up to date.") }
             for item in plan { print("\(item.rawValue): \(item.title). \(item.detail)") }
+            print("Steam bridge \(NotProtonKit().version), add-on in Steam \(SteamAddon().installedVersion() ?? "none")")
             if let record = InstallRecord.read() {
-                print("Recorded: Steam bridge \(record.shared.bridgeVersion), add-on in Steam \(record.shared.addonVersion ?? "none")")
                 for runner in record.runners {
                     print("Recorded: \(runner.tool), Wine \(runner.wineVersion) (\(runner.engineVersion)), D3DMetal \(runner.d3dMetalVersion ?? "none"), built by Tannin \(runner.tannin)")
                 }
