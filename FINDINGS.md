@@ -872,3 +872,16 @@ build from this branch on their real install before any release. Nothing was tri
 build changes under the same names (the rehearsal copies had no game started afterwards); whether macOS keeps
 Tannin's App Management permission across a Tannin update on another Mac. If it does not, Update Steam Play
 stops with the "macOS blocked Tannin" message before it changes anything.
+
+## December 6, 2026 — Red Dead Redemption 2 in Steam
+
+Steam verified an independent copy of RDR2 (app 1174180, build 13773296) and ran its official
+prerequisites in a new Wine 11.23 environment. Steam launch options were empty and Tannin was
+closed. Rockstar authenticated and displayed its first-run cloud-save choice. The test used
+Not Right Now. The game loaded the Windows Vulkan loader, Rockstar’s Vulkan layer and the
+patched MoltenVK library. All 22 fixes in the draft applied.
+
+Starting Story reached Chapter 1, Colter. Riding forward advanced the tutorial to matching
+Dutch’s speed. After quitting to desktop from the pause menu and pressing Play in Steam
+again, the same recipe reached controllable riding on a second launch. The game used its
+own graphics defaults. This check covers the opening Story mission on this M2 Max.

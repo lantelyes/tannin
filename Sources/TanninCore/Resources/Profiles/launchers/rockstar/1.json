@@ -1,0 +1,227 @@
+{
+  "engine" : "tannin-1123",
+  "fixes" : [
+    {
+      "automaticRendererOnly" : false,
+      "id" : "rockstar-1-msync",
+      "operation" : {
+        "environment" : {
+          "name" : "WINEMSYNC",
+          "value" : "0"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "rockstar-1-esync",
+      "operation" : {
+        "environment" : {
+          "name" : "NOTPROTON_ENV_WINEESYNC",
+          "value" : "0"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "rockstar-2-registry",
+      "operation" : {
+        "registry" : {
+          "key" : "HKLM\\System\\CurrentControlSet\\Control",
+          "name" : "ServicesPipeTimeout",
+          "type" : "REG_SZ",
+          "value" : "60000"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "rockstar-3-registry",
+      "operation" : {
+        "registry" : {
+          "key" : "HKLM\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\Rockstar-Games-Launcher.exe",
+          "name" : "GlobalFlag",
+          "type" : "REG_DWORD",
+          "value" : "16"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "launcher-dxgi",
+      "operation" : {
+        "registry" : {
+          "key" : "HKCU\\Software\\Wine\\AppDefaults\\Launcher.exe\\DllOverrides",
+          "name" : "dxgi",
+          "type" : "REG_SZ",
+          "value" : "native,builtin"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "launcher-d3d11",
+      "operation" : {
+        "registry" : {
+          "key" : "HKCU\\Software\\Wine\\AppDefaults\\Launcher.exe\\DllOverrides",
+          "name" : "d3d11",
+          "type" : "REG_SZ",
+          "value" : "native,builtin"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "launcher-d3d10core",
+      "operation" : {
+        "registry" : {
+          "key" : "HKCU\\Software\\Wine\\AppDefaults\\Launcher.exe\\DllOverrides",
+          "name" : "d3d10core",
+          "type" : "REG_SZ",
+          "value" : "builtin"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "launcher-d3d12",
+      "operation" : {
+        "registry" : {
+          "key" : "HKCU\\Software\\Wine\\AppDefaults\\Launcher.exe\\DllOverrides",
+          "name" : "d3d12",
+          "type" : "REG_SZ",
+          "value" : ""
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "launcher-nvapi64",
+      "operation" : {
+        "registry" : {
+          "key" : "HKCU\\Software\\Wine\\AppDefaults\\Launcher.exe\\DllOverrides",
+          "name" : "nvapi64",
+          "type" : "REG_SZ",
+          "value" : ""
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "social-dxgi",
+      "operation" : {
+        "registry" : {
+          "key" : "HKCU\\Software\\Wine\\AppDefaults\\SocialClubHelper.exe\\DllOverrides",
+          "name" : "dxgi",
+          "type" : "REG_SZ",
+          "value" : "native,builtin"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "social-d3d11",
+      "operation" : {
+        "registry" : {
+          "key" : "HKCU\\Software\\Wine\\AppDefaults\\SocialClubHelper.exe\\DllOverrides",
+          "name" : "d3d11",
+          "type" : "REG_SZ",
+          "value" : "native,builtin"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "social-d3d10core",
+      "operation" : {
+        "registry" : {
+          "key" : "HKCU\\Software\\Wine\\AppDefaults\\SocialClubHelper.exe\\DllOverrides",
+          "name" : "d3d10core",
+          "type" : "REG_SZ",
+          "value" : "native,builtin"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "social-d3d12",
+      "operation" : {
+        "registry" : {
+          "key" : "HKCU\\Software\\Wine\\AppDefaults\\SocialClubHelper.exe\\DllOverrides",
+          "name" : "d3d12",
+          "type" : "REG_SZ",
+          "value" : ""
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "launcher-opengl",
+      "operation" : {
+        "registry" : {
+          "key" : "HKCU\\Software\\Wine\\AppDefaults\\Launcher.exe\\Direct3D",
+          "name" : "renderer",
+          "type" : "REG_SZ",
+          "value" : "gl"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "launcher-library-d3d11",
+      "operation" : {
+        "library" : {
+          "asset" : "plain/x86_64-windows/d3d11.dll",
+          "destination" : "windows/system32/d3d11.dll",
+          "format" : "wineNative"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "launcher-library-dxgi",
+      "operation" : {
+        "library" : {
+          "asset" : "plain/x86_64-windows/dxgi.dll",
+          "destination" : "windows/system32/dxgi.dll",
+          "format" : "wineNative"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "social-library-d3d11",
+      "operation" : {
+        "library" : {
+          "asset" : "dxvk/d3d11.dll",
+          "destination" : "Program Files/Rockstar Games/Social Club/d3d11.dll"
+        }
+      }
+    },
+    {
+      "automaticRendererOnly" : false,
+      "id" : "social-library-d3d10core",
+      "operation" : {
+        "library" : {
+          "asset" : "dxvk/d3d10core.dll",
+          "destination" : "Program Files/Rockstar Games/Social Club/d3d10core.dll"
+        }
+      }
+    }
+  ],
+  "id" : "rockstar",
+  "requires" : [
+
+  ],
+  "revision" : 1,
+  "schema" : 1,
+  "sources" : [
+    {
+      "revision" : "813666d7901969d683715f662cc686b03fc8267a",
+      "url" : "https://raw.githubusercontent.com/gauthierpiarrette/highball-db/813666d7901969d683715f662cc686b03fc8267a/recipes/launchers/rockstar.json"
+    }
+  ],
+  "title" : "Rockstar Games Launcher",
+  "unresolved" : [
+
+  ]
+}

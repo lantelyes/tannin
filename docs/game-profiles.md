@@ -2,7 +2,7 @@
 
 Tannin reads the catalog in `Sources/TanninCore/Resources/Profiles`. Each game has a Steam app ID, an engine build, a revision and a list of fixes. Shared launcher recipes have immutable numbered revisions. Steam’s managed compatibility tool reads its local copy of this catalog on every Play. Players can choose Default for one game and return to Optimized later. Their choice is stored separately from graphics settings.
 
-The RDR2 trial recipe and the original Highball documents are in `profile-drafts/1174180`. A local preview can exercise that exact recipe while its gameplay checks are in progress. Promotion records the validated recipe in the release catalog.
+Red Dead Redemption 2 (1174180) is the first bundled game. Its editable recipe and original Highball documents are in `profile-drafts/1174180`. Make changes in a draft, check first Play and relaunch from Steam, then promote the exact revision you tested.
 
 ## Start with a published recipe
 

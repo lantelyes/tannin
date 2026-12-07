@@ -9,6 +9,9 @@ the same text becomes the notes shown in the update window.
   Default to turn the fixes off for that game. Tannin remembers your choice across updates.
 - Profiles apply when you press Play in Steam, even with Tannin closed. Your renderer choice
   takes precedence, and graphics quality stays under your control.
+- Red Dead Redemption 2 is the first bundled profile. On Wine 11.23 with the automatic renderer,
+  it sets up the Rockstar launcher and runs the game with Vulkan. Steam walks you through the
+  official first-run installation.
 - After updating, open Steam Play and choose Add game profiles under Finish Updating when offered.
   New installations register the profiles during setup.
 

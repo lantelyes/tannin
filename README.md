@@ -17,7 +17,7 @@
 </p>
 
 > [!WARNING]
-> Early test build, tried so far with three games on one Mac. Expect bugs, and please report them.
+> Early test build, tested on one Mac. Expect bugs, and please report them.
 > [`FINDINGS.md`](FINDINGS.md) lists what has and hasn't been tested.
 
 ## What it does
