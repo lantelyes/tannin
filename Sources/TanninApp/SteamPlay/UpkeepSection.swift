@@ -78,12 +78,14 @@ struct UpkeepSection: View {
     private func workingTitle(_ item: Upkeep.Item) -> String {
         switch item {
         case .steamPlay: "Updating Steam Play…"
+        case .gameProfiles: "Adding game profiles…"
         case .graphicsLayers: "Adding the renderers…"
         }
     }
 
     private func workingCaption(_ item: Upkeep.Item) -> String {
         switch item {
+        case .gameProfiles: return "Registering the compatibility tool with Steam."
         case .graphicsLayers: return "This takes a few seconds."
         case .steamPlay:
             guard let download = model.upkeepDownload else { return "This takes about a minute." }

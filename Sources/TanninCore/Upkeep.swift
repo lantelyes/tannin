@@ -28,12 +28,14 @@ public struct Upkeep: Sendable {
         case steamPlay
         /// The runner was built by Tannin 0.2: no DXMT in it, no per-game layer files, no 32-bit Steam bridge.
         case graphicsLayers
+        case gameProfiles
 
         public var id: String { rawValue }
 
         public var title: String {
             switch self {
             case .steamPlay: "Update Steam Play"
+            case .gameProfiles: "Add game profiles"
             case .graphicsLayers: "Add the new renderers"
             }
         }
@@ -42,6 +44,7 @@ public struct Upkeep: Sendable {
             switch self {
             case .steamPlay:
                 "Updates the Steam bridge and Wine. Steam quits during the update, and macOS asks for Steam’s permissions again."
+            case .gameProfiles: "Steam quits while Tannin registers the game profiles."
             case .graphicsLayers:
                 "Adds DXMT, Steam support for 32-bit games, and a renderer choice for each game. This doesn’t download anything or change Steam."
             }
@@ -50,14 +53,14 @@ public struct Upkeep: Sendable {
         public var action: String {
             switch self {
             case .steamPlay: "Update"
-            case .graphicsLayers: "Add"
+            case .graphicsLayers, .gameProfiles: "Add"
             }
         }
 
         /// Whether Steam has to be closed while this is done.
         public var needsSteamClosed: Bool {
             switch self {
-            case .steamPlay: true
+            case .steamPlay, .gameProfiles: true
             case .graphicsLayers: false
             }
         }
@@ -90,7 +93,9 @@ public struct Upkeep: Sendable {
         // A runner with something broken needs setup's Steam bridge step, which rebuilds it in full.
         guard !checks.contains(where: { $0.state == .broken }) else { return [] }
         let behind = checks.contains { $0.state == .attention && ($0.name == Runner.layersCheck || $0.name.hasPrefix("ntdll")) }
-        return behind ? [.graphicsLayers] : []
+        var items: [Item] = behind ? [.graphicsLayers] : []
+        if ProfileSteamTool.catalogNeedsInstall(store: GameProfileStore(paths: paths)) { items.append(.gameProfiles) }
+        return items
     }
 
     /// True when the staged bridge, the add-on inside Steam, or an installed engine is an earlier release.
@@ -117,6 +122,11 @@ public struct Upkeep: Sendable {
         switch item {
         case .steamPlay: try updateSteamPlay(context)
         case .graphicsLayers: try rebuildRunner()
+        case .gameProfiles:
+            let wasRunning = SteamInstall(paths: paths).isRunning()
+            try SteamAddon(paths: paths).stopSteam()
+            defer { if wasRunning { try? SteamLauncher(paths: paths).openSteam() } }
+            try ProfileSteamTool.installCatalog(store: GameProfileStore(paths: paths))
         }
     }
 

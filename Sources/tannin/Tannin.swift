@@ -8,7 +8,7 @@ struct Tannin: ParsableCommand {
         commandName: "tannin",
         abstract: "Free Steam Play for Mac: Windows games from the native Steam client.",
         version: TanninVersion.current,
-        subcommands: [DoctorCommand.self, SetupCommand.self, EngineCommand.self, D3DMetalCommand.self, KitCommand.self, RunnerCommand.self, RenderersCommand.self, UpkeepCommand.self, SteamCommand.self, GameCommand.self]
+        subcommands: [DoctorCommand.self, SetupCommand.self, EngineCommand.self, D3DMetalCommand.self, KitCommand.self, RunnerCommand.self, RenderersCommand.self, UpkeepCommand.self, SteamCommand.self, GameCommand.self, ProfilesCommand.self]
     )
 }
 
@@ -112,6 +112,7 @@ struct SteamCommand: ParsableCommand {
                 return
             }
             try addon.enable()
+            try ProfileSteamTool.installCatalog()
             print("\nDone.")
             try Status().run()
         }

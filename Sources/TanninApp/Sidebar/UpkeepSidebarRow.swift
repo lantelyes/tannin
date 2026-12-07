@@ -41,6 +41,7 @@ struct UpkeepSidebarRow: View {
             switch item {
             case .steamPlay: "Steam Play"
             case .graphicsLayers: "Renderers"
+            case .gameProfiles: "Game profiles"
             }
         }.joined(separator: ", ")
     }

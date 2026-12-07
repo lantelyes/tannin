@@ -180,12 +180,13 @@ final class AppModel {
             let games = (library?.installed ?? installed).map(\.appID)
             let store = EngineStore(paths: paths)
             let fallback = store.defaultEngine()
-            let pins = SteamConfig(paths: paths).compatTools().compactMapValues(EngineSpec.named(tool:))
+            let pins = SteamConfig(paths: paths).compatTools()
+            let profileTool = ProfileSteamTool(store: GameProfileStore(paths: paths))
             var gameEngines: [String: GameEngine] = [:]
             var copies: [String: EnvironmentCopy.Info] = [:]
             if let fallback {
                 for appID in games {
-                    let pin = pins[appID]
+                    let pin = profileTool.underlyingTool(pins[appID], for: appID).flatMap(EngineSpec.named(tool:))
                     gameEngines[appID] = GameEngine(pin: pin, runsOn: pin.flatMap { store.isInstalled($0) ? $0 : nil } ?? fallback)
                     copies[appID] = EnvironmentCopy(paths: paths).info(appID: appID)
                 }
@@ -363,10 +364,19 @@ final class AppModel {
         }
     }
 
+    func hasProfile(_ id: String) -> Bool { GameProfileStore(paths: paths).hasProfile(id) }
+    func profileFailure(_ id: String) -> String? { GameProfileStore(paths: paths).failureMessage(for: id) }
+    func profileEnabled(_ id: String) -> Bool { GameProfileStore(paths: paths).isEnabled(id) }
+    func chooseProfile(_ enabled: Bool, for id: String) {
+        do { try GameProfileStore(paths: paths).setEnabled(enabled, for: id) }
+        catch { fail(error, title: "Couldn’t save the profile choice") }
+    }
+
     func addSteamPlay() async {
         let paths = paths
         await perform("Adding Steam Play to Steam", failure: "Tannin couldn’t add Steam Play") {
             try SteamAddon(paths: paths).enable()
+            try ProfileSteamTool.installCatalog(store: GameProfileStore(paths: paths))
             try? SteamLauncher(paths: paths).openSteam()
         }
     }
@@ -380,6 +390,7 @@ final class AppModel {
         do {
             try await Task.detached {
                 try SteamAddon(paths: paths).enable()
+                try ProfileSteamTool.installCatalog(store: GameProfileStore(paths: paths))
                 try? SteamLauncher(paths: paths).openSteam()
             }.value
             activity = nil

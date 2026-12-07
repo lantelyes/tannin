@@ -100,6 +100,15 @@ enum BuiltinMark {
         return bytes == text
     }
 
+    /// A prefix-local native copy of WineD3D. A marked copy redirects Wine back to
+    /// its runner, which can supply a different Direct3D implementation for the same name.
+    static func nativePrefixCopy(_ data: Data, name: String) throws -> Data {
+        guard data.starts(with: Data("MZ".utf8)), isMarked(data) else { throw LayerError.unexpectedHeader(name) }
+        var copy = data
+        copy.replaceSubrange(offset..<(offset + text.count), with: Data(repeating: 0, count: text.count))
+        return copy
+    }
+
     /// The same file with the mark written in. Refuses anything that is not a DLL with the bytes it expects there.
     static func marked(_ data: Data, name: String) throws -> Data {
         guard data.count >= offset + text.count, data.prefix(2) == Data("MZ".utf8) else { throw LayerError.unexpectedHeader(name) }

@@ -55,7 +55,8 @@ public struct EngineStore: Sendable {
     /// The engine a game is pinned to, or nil when it follows the default. A pin to an engine that is no longer
     /// installed still counts as a pin, so the app can say so.
     public func pin(appID: String) -> EngineSpec? {
-        SteamConfig(paths: paths).compatTool(appID: appID).flatMap(EngineSpec.named(tool:))
+        let tool = SteamConfig(paths: paths).compatTool(appID: appID)
+        return ProfileSteamTool(store: GameProfileStore(paths: paths)).underlyingTool(tool, for: appID).flatMap(EngineSpec.named(tool:))
     }
 
     /// The engine a game will really run on.
@@ -66,7 +67,8 @@ public struct EngineStore: Sendable {
 
     /// The app IDs pinned to this engine.
     public func pinnedGames(_ spec: EngineSpec) -> [String] {
-        SteamConfig(paths: paths).compatTools().filter { $0.value == spec.toolName }.map(\.key).sorted()
+        let profiles = ProfileSteamTool(store: GameProfileStore(paths: paths))
+        return SteamConfig(paths: paths).compatTools().filter { profiles.underlyingTool($0.value, for: $0.key) == spec.toolName }.map(\.key).sorted()
     }
 
     public func sizeOnDisk(_ spec: EngineSpec) -> Int64? { Engine(paths: paths, spec: spec).sizeOnDisk() }

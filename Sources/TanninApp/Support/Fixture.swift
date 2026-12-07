@@ -49,6 +49,8 @@ struct Fixture {
             ("game-d3dmetal", chosen("NOTPROTON_ENV_TANNIN_LAYER=d3dmetal D3DM_ENABLE_METALFX=1 D3DM_MAX_FPS=60 %command%", ran: .d3dMetal)),
             ("game-dxmt", chosen("NOTPROTON_RUNNER_VARIANT=tannin-dxmt-1123 DXMT_CONFIG=d3d11.preferredMaxFrameRate=60 %command%", ran: .dxmt)),
             ("game-dxvk", chosen("NOTPROTON_RUNNER_VARIANT=tannin-plain-1123 NOTPROTON_TANNIN_DXVK_1123=1 DXVK_ASYNC=1 DXVK_FRAME_RATE=60 %command%", ran: nil)),
+            ("game-profile-rdr2", Fixture(status: ready, library: Library(installed: [rdr2], notInstalled: []), selection: .game(rdr2.appID))),
+            ("game-profile-default", Fixture(status: ready, library: library, selection: .game(lego.appID))),
             ("game-never-run", Fixture(status: ready, library: library, selection: .game(lego.appID))),
             ("game-32-bit", thirtyTwoBit(ran: .dxmt)),
             ("game-direct3d-9", thirtyTwoBit(ran: .wineOwn)),
@@ -59,6 +61,9 @@ struct Fixture {
             ("steam-play-steam-moved", Fixture(status: steamUpdated, library: library, selection: .steamPlay)),
             ("steam-play-other-tool", Fixture(status: status(steamPlay: .foreign("/usr/local/lib/other.dylib")), library: library, selection: .steamPlay)),
             ("steam-play-setup-unfinished", Fixture(status: nothingInstalled, library: .empty, selection: .steamPlay, engines: noEngine)),
+            ("profile-registration", Fixture(status: ready, library: library, selection: .steamPlay, upkeep: [.gameProfiles])),
+            ("profile-registration-working", Fixture(status: ready, library: library, selection: .steamPlay, upkeep: [.gameProfiles],
+                                                     upkeepProgress: .working(.gameProfiles))),
             ("steam-play-after-update", Fixture(status: ready, library: library, selection: .steamPlay, upkeep: [.graphicsLayers])),
             ("steam-play-after-update-working", Fixture(status: ready, library: library, selection: .steamPlay, upkeep: [.graphicsLayers],
                                                         upkeepProgress: .working(.graphicsLayers))),
@@ -339,6 +344,8 @@ struct Fixture {
                                              options: "NOTPROTON_ENV_TANNIN_LAYER=d3dmetal D3DM_MAX_FPS=60 %command%", is32Bit: false)
     private static let library = Library(installed: [lego], notInstalled: [silentHunter, specOps])
     private static let threeGames = Library(installed: [lego, silentHunterInstalled, specOpsInstalled], notInstalled: [])
+    private static let rdr2 = game("1174180", "Red Dead Redemption 2", install: .installed)
+
     /// One game on D3DMetal, one drawn by Wine itself, one on DXMT.
     private static let threeGamesUsage: [String: LayerUsage] = [lego.appID: .d3dMetal, silentHunterInstalled.appID: .wineOwn, specOpsInstalled.appID: .dxmt]
     private static let twoGames = Library(installed: [lego, specOpsInstalled], notInstalled: [silentHunter])

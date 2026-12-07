@@ -1,0 +1,64 @@
+{
+  "engine": "tannin-1123",
+  "fixes": [
+    {
+      "automaticRendererOnly": true,
+      "id": "1174180-7-registry",
+      "operation": {
+        "registry": {
+          "key": "HKCU\\Software\\Wine\\AppDefaults\\RDR2.exe\\DllOverrides",
+          "name": "vulkan-1",
+          "type": "REG_SZ",
+          "value": "native,builtin"
+        }
+      }
+    },
+    {
+      "id": "vulkan-linear",
+      "automaticRendererOnly": true,
+      "operation": {
+        "variant": {
+          "name": "tannin-rdr2-vulkan-1123",
+          "aliases": [
+            "rdr2-vulkan-linear-1123"
+          ]
+        }
+      }
+    },
+    {
+      "id": "native-vulkan",
+      "automaticRendererOnly": true,
+      "operation": {
+        "argument": {
+          "value": "-sgadriver=vulkan"
+        }
+      }
+    },
+    {
+      "id": "pipeline-cache",
+      "automaticRendererOnly": true,
+      "operation": {
+        "argument": {
+          "value": "-ignorepipelinecache"
+        }
+      }
+    }
+  ],
+  "id": "1174180",
+  "requires": [
+    {
+      "id": "rockstar",
+      "revision": 1
+    }
+  ],
+  "revision": 1,
+  "schema": 1,
+  "sources": [
+    {
+      "revision": "813666d7901969d683715f662cc686b03fc8267a",
+      "url": "https://raw.githubusercontent.com/gauthierpiarrette/highball-db/813666d7901969d683715f662cc686b03fc8267a/recipes/games/red-dead-redemption-2.json"
+    }
+  ],
+  "title": "Red Dead Redemption 2",
+  "unresolved": []
+}

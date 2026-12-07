@@ -15,7 +15,7 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
     ],
     targets: [
-        .target(name: "TanninCore"),
+        .target(name: "TanninCore", resources: [.copy("Resources/Profiles")]),
         .executableTarget(
             name: "tannin",
             dependencies: [

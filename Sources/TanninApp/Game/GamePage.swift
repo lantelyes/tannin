@@ -8,7 +8,7 @@ struct GamePage: View {
     let game: LibraryGame
 
     @State private var draft: SettingsDraft
-    @State private var preset: GamePreset
+    @State private var profileEnabled = true
     @State private var isConfirmingQuit = false
     @State private var isConfirmingRemoval = false
     /// The move the user asked for and has not confirmed yet.
@@ -21,8 +21,6 @@ struct GamePage: View {
     init(game: LibraryGame) {
         self.game = game
         _draft = State(initialValue: SettingsDraft(game.settings))
-        // The real value is set as soon as the page knows whether D3DMetal is there.
-        _preset = State(initialValue: .custom)
     }
 
     private var hasChanges: Bool { draft.settings != game.settings.normalized || draftWindow != savedWindow }
@@ -54,14 +52,12 @@ struct GamePage: View {
         // The artwork runs under the toolbar, so the toolbar draws nothing of its own behind its buttons.
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar { toolbar }
-        .onChange(of: preset) { applyPreset() }
-        .onChange(of: draft) { matchPreset() }
+        .onChange(of: game.appID, initial: true) { profileEnabled = model.profileEnabled(game.appID) }
         .onChange(of: draft.layer) {
             // Settings that belong to the renderer just left would do nothing, so they are not carried over.
             let trimmed = SettingsDraft(draft.settings.keeping(onlyWhatAppliesTo: effectiveLayer))
             if trimmed != draft { draft = trimmed }
         }
-        .onChange(of: effectiveLayer, initial: true) { matchPreset() }
         .onChange(of: savedWindow, initial: true) { draftWindow = savedWindow }
         .onChange(of: game.launchOptions) {
             // Saved, or changed in Steam itself: show what Steam has now.
@@ -106,12 +102,22 @@ struct GamePage: View {
             HStack(spacing: 8) {
                 GameStatusLine(game: game)
                 Spacer(minLength: 12)
-                Picker("Preset", selection: $preset) {
-                    ForEach(GamePreset.offered(effective: effectiveLayer)) { preset in
-                        Text(preset.title).tag(preset)
+                if model.hasProfile(game.appID) {
+                    Picker("Profile", selection: Binding(get: { profileEnabled }, set: { enabled in
+                        model.chooseProfile(enabled, for: game.appID)
+                        profileEnabled = model.profileEnabled(game.appID)
+                    })) {
+                        Text("Optimized").tag(true)
+                        Text("Default").tag(false)
                     }
+                    .fixedSize()
+                } else {
+                    HStack(spacing: 6) {
+                        Text("Profile").foregroundStyle(.secondary)
+                        Text("Default")
+                    }
+                    .accessibilityElement(children: .combine)
                 }
-                .fixedSize()
                 if hasChanges {
                     Button("Save Changes", action: requestSave)
                         .buttonStyle(.borderedProminent)
@@ -138,6 +144,12 @@ struct GamePage: View {
     }
 
     @ViewBuilder private var notices: some View {
+        if game.isInstalled, !isRunning, let message = model.profileFailure(game.appID) {
+            NoticeRow(symbol: .warning, text: message) {
+                Button("Retry") { model.play(game) }
+                    .disabled(model.isBusy || !model.canPlay(game))
+            }
+        }
         if let arrivedEngine {
             NoticeRow(symbol: .info, text: "\(arrivedEngine.title) is installed. Switch this game to it?") {
                 Button("Not Now") { model.forgetWantedEngine(for: game.appID) }
@@ -310,17 +322,6 @@ struct GamePage: View {
     }
 
     // MARK: Actions
-
-    private func applyPreset() {
-        guard let settings = preset.settings(layer: draft.layer, effective: effectiveLayer) else { return }
-        let target = SettingsDraft(settings)
-        if target != draft { draft = target }
-    }
-
-    private func matchPreset() {
-        let matching = GamePreset(matching: draft.settings, effective: effectiveLayer)
-        if preset != matching { preset = matching }
-    }
 
     private func requestSave() {
         // Steam only has to quit when something kept in Steam changed.

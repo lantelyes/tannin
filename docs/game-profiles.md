@@ -1,0 +1,72 @@
+# Maintaining Tannin game profiles
+
+Tannin reads the catalog in `Sources/TanninCore/Resources/Profiles`. Each game has a Steam app ID, an engine build, a revision and a list of fixes. Shared launcher recipes have immutable numbered revisions. Steam’s managed compatibility tool reads its local copy of this catalog on every Play. Players can choose Default for one game and return to Optimized later. Their choice is stored separately from graphics settings.
+
+The RDR2 trial recipe and the original Highball documents are in `profile-drafts/1174180`. A local preview can exercise that exact recipe while its gameplay checks are in progress. Promotion records the validated recipe in the release catalog.
+
+## Start with a published recipe
+
+From a local checkout, build the CLI with `swift build --product tannin`. The copy in a packaged app is `Tannin.app/Contents/Helpers/tannin`. Both use the same commands. Run the following in a development directory. Substitute the game’s own Steam ID and recipe URL when adding another title.
+
+```sh
+cli=/path/to/Tannin.app/Contents/Helpers/tannin
+draft="$PWD/rdr2-draft"
+catalog=/path/to/tannin/Sources/TanninCore/Resources/Profiles
+
+"$cli" profiles import https://github.com/gauthierpiarrette/highball-db/blob/813666d7901969d683715f662cc686b03fc8267a/recipes/games/red-dead-redemption-2.json --app 1174180 --into "$draft"
+```
+
+Import writes the original documents under `baseline/`, follows Rockstar’s dependency, and creates editable game and launcher files. Inspect each unresolved item against the original. Record the intended Tannin behavior in typed fixes, then remove that item from the unresolved list. Snapshot the source revision and check the license of any binary separately. A source branch supplied to import resolves to a specific commit.
+
+## Express a fix
+
+Use a unique lowercase ID containing letters, numbers or hyphens. The enabled game and its launcher dependencies share one fix-ID namespace. For example, this fix selects a Wine runner variant when the player uses the automatic renderer.
+
+```json
+{
+  "id": "vulkan-linear",
+  "automaticRendererOnly": true,
+  "operation": {
+    "variant": {
+      "name": "tannin-rdr2-vulkan-1123",
+      "aliases": ["rdr2-vulkan-linear-1123"]
+    }
+  }
+}
+```
+
+The other supported operations are an environment setting, one game argument, a typed Wine registry value, and a library copy from a known engine layer. For plain WineD3D assets, the optional library format `wineNative` makes a prefix-local copy that Wine can select with a native override. The engine source stays intact. By default a library is copied byte for byte. The validator in `GameProfile.swift` enumerates supported values and destinations. An unsupported operation requires one reviewed runner implementation. Games using existing operations require only recipe data. Set `automaticRendererOnly` on the whole group of dependent fixes. Leave launcher-specific sign-in fixes independent when they are compatible with the other renderers. The runner also protects the player’s renderer by skipping prefix-wide system32 graphics DLL replacements under an explicit choice.
+
+For RDR2, the published recipes supply the Vulkan loader preference, synchronization settings and Rockstar installer registry values. The Tannin translation selects the patched MoltenVK component for the game, WineD3D/OpenGL for the launcher and DXVK for the embedded sign-in browser. The Steam installer supplies the Windows Vulkan runtime and Rockstar software. Quality, resolution, VSync and frame cap stay under player control.
+
+## Test from Steam
+
+Use a separate test environment. Quit Steam before registering a compatibility tool. Activation overrides only the selected game. An existing opt-out still takes precedence, so select Optimized for the game being tested.
+
+```sh
+"$cli" profiles validate 1174180 --catalog "$draft"
+"$cli" profiles activate 1174180 --draft "$draft"
+"$cli" profiles install 1174180
+```
+
+Start Steam with Tannin closed and press Play. Edits to the draft take effect on the next launch. Inspect `~/Library/Application Support/Tannin/Game Profiles/launches/1174180.json` to see which fixes ran. Supply any account credentials directly to the official launcher.
+
+1. Begin with a new prefix, default Steam launch options, and verified game files without manual DLL or command-line changes. Enter Story, take control, and verify input changes the game state. Run `"$cli" profiles verify 1174180 fresh` after observing gameplay.
+2. Quit normally. Start it again from Steam and verify controllable gameplay and the saved state. Run `"$cli" profiles verify 1174180 relaunch`.
+
+The CLI checks two distinct launch IDs and a fingerprint covering the game and all pinned launcher recipes. The maintainer verifies the game on screen. A changed fingerprint requires another pair of runs.
+
+## Promote and package locally
+
+```sh
+"$cli" profiles promote 1174180 --draft "$draft" --into "$catalog"
+"$cli" profiles end 1174180
+swift test
+TANNIN_NO_UPDATES=1 TANNIN_VERSION=0.8.1d1 ./scripts/package.sh
+```
+
+Promotion adds the tested files to the local catalog. Change a shared launcher by creating its next numbered revision and updating the intended games one by one. Increase the game revision when changing an already promoted entry. The next locally packaged app carries those recipes. A repair or update registers the bundled tool while Steam is closed. Test the packaged copy with the draft ended, a fresh prefix and a second Steam launch. Signed release publication is a separate operation.
+
+## Restore a test setup
+
+End the draft override. Launch once in Default to undo owned changes in that environment. Existing matching settings and later player edits stay with the player. To retire the compatibility-tool mapping entirely, quit Steam and run `"$cli" profiles restore 1174180`. Restore your saved original prefix and game files if you made separate copies for the test. The rollback command restores the previous Steam tool choice. It does not replace an entire Windows environment.

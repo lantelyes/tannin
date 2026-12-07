@@ -122,7 +122,7 @@ public struct GameMove: Sendable {
         if destination != from {
             try EnvironmentCopy(paths: paths).make(appID: appID, from: from, to: destination, now: now)
         }
-        try config.setCompatTool(appID: appID, tool: target?.toolName)
+        try ProfileSteamTool(store: GameProfileStore(paths: paths)).selectEngine(target, effective: destination, for: appID, config: config)
         let existing = config.launchOptions(appID: appID) ?? ""
         let rewritten = GameSettings(parsing: existing).launchOptions(merging: existing, engine: destination)
         if rewritten != existing { try config.setLaunchOptions(appID: appID, rewritten) }
@@ -141,7 +141,14 @@ public struct GameMove: Sendable {
             let rewritten = GameSettings(parsing: existing).launchOptions(merging: existing, engine: target)
             if rewritten != existing { try config.setLaunchOptions(appID: appID, rewritten) }
         }
+        let profileTool = ProfileSteamTool(store: GameProfileStore(paths: paths))
         try store.makeDefault(target)
+        let known = Set((try? profileTool.store.catalog.appIDs()) ?? []).union(games)
+        for id in known {
+            let current = config.compatTool(appID: id)
+            guard profileTool.store.hasProfile(id), (profileTool.underlyingTool(current, for: id) ?? "").isEmpty else { continue }
+            try profileTool.selectEngine(nil, effective: target, for: id, config: config)
+        }
     }
 
     /// Removes an engine. Games pinned to it go back to the default first, each with its copy.
@@ -165,7 +172,7 @@ public struct GameMove: Sendable {
         try copies.restore(appID: appID)
         // Back to the engine the copy belongs to, when that engine is still here.
         if let engine = EngineSpec.all.first(where: { $0.wine == info.fromWine }), store.isInstalled(engine) {
-            try config.setCompatTool(appID: appID, tool: engine == store.defaultEngine() ? nil : engine.toolName)
+            try ProfileSteamTool(store: GameProfileStore(paths: paths)).selectEngine(engine == store.defaultEngine() ? nil : engine, effective: engine, for: appID, config: config)
             let existing = config.launchOptions(appID: appID) ?? ""
             let rewritten = GameSettings(parsing: existing).launchOptions(merging: existing, engine: engine)
             if rewritten != existing { try config.setLaunchOptions(appID: appID, rewritten) }

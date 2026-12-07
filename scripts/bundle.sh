@@ -20,12 +20,17 @@ feed="${TANNIN_FEED_URL:-https://lantelyes.github.io/tannin/appcast.xml}"
 public_key="4nZIWy/UFPuPllIeBGV3upSKi+462cOd8anyKoX0EVs="
 
 swift build -c release --product TanninApp
+swift build -c release --product tannin
 products="$(swift build -c release --show-bin-path)"
 
 app="build/Tannin.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
 cp "$products/TanninApp" "$app/Contents/MacOS/Tannin"
+
+mkdir -p "$app/Contents/Helpers"
+cp "$products/tannin" "$app/Contents/Helpers/tannin"
+ditto "$products/Tannin_TanninCore.bundle" "$app/Contents/Resources/Tannin_TanninCore.bundle"
 
 # Sparkle, as its authors ship it: ditto keeps the framework's symbolic links and its own signature.
 ditto "$products/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
