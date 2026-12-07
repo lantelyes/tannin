@@ -3,6 +3,15 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
+## 0.9.0 (not released yet)
+
+- Each game page now shows Profile. Games with a bundled recipe start on Optimized. Choose
+  Default to turn the fixes off for that game. Tannin remembers your choice across updates.
+- Profiles apply when you press Play in Steam, even with Tannin closed. Your renderer choice
+  takes precedence, and graphics quality stays under your control.
+- After updating, open Steam Play and choose Add game profiles under Finish Updating when offered.
+  New installations register the profiles during setup.
+
 ## 0.8.0 (December 5, 2026)
 
 - Tannin now sets up a new Mac with Wine 11.23. If you already use Tannin, your games stay on

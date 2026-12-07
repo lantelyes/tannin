@@ -62,7 +62,7 @@ The CLI checks two distinct launch IDs and a fingerprint covering the game and a
 "$cli" profiles promote 1174180 --draft "$draft" --into "$catalog"
 "$cli" profiles end 1174180
 swift test
-TANNIN_NO_UPDATES=1 TANNIN_VERSION=0.8.1d1 ./scripts/package.sh
+TANNIN_NO_UPDATES=1 ./scripts/package.sh
 ```
 
 Promotion adds the tested files to the local catalog. Change a shared launcher by creating its next numbered revision and updating the intended games one by one. Increase the game revision when changing an already promoted entry. The next locally packaged app carries those recipes. A repair or update registers the bundled tool while Steam is closed. Test the packaged copy with the draft ended, a fresh prefix and a second Steam launch. Signed release publication is a separate operation.

@@ -12,7 +12,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/game-dark.png">
-    <img src="docs/screenshots/game-light.png" width="820" alt="Tannin's main window, with Windows games in the sidebar and a game's page showing its artwork, a Play button, its Wine version, its renderer, and its settings">
+    <img src="docs/screenshots/game-light.png" width="820" alt="Red Dead Redemption 2 in Tannin with the Optimized profile selected">
   </picture>
 </p>
 
@@ -26,6 +26,9 @@
   like Mac games. There's no second copy of Steam to sign in to.
 - The Tannin app handles setup and gives each game a page where you choose its Wine version,
   renderer, and graphics settings.
+- A game with a bundled compatibility profile starts on **Optimized**. Choose **Default** on its
+  game page to turn the fixes off. Games without a profile use **Default**. Profiles run when you
+  press Play in Steam and respect your renderer choice. [How to add a profile](docs/game-profiles.md)
 - Games can run on Apple's D3DMetal, DXMT, or DXVK. Tannin picks one automatically, and you can
   change it per game.
 - Everything Tannin uses is free: a Wine build from CodeWeavers' published source, the open-source
