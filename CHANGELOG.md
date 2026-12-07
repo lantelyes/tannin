@@ -3,7 +3,7 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
-## 0.9.0 (not released yet)
+## 0.9.0 (December 6, 2026)
 
 - Each game page now shows Profile. Games with a bundled recipe start on Optimized. Choose
   Default to turn the fixes off for that game. Tannin remembers your choice across updates.
