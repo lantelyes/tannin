@@ -153,6 +153,84 @@ private struct Home {
     }
 }
 
+@Suite struct ProfileSetupUpgradeTests {
+    private let id = "1174180"
+
+    @Test func missingEngineIsAReadOnlyGameSpecificOffer() throws {
+        let home = Home()
+        defer { home.remove() }
+        let paths = home.paths
+        try home.unpack(EngineSpec.wine1119.version)
+        try home.build(.wine1119)
+        try home.addSteamPlay()
+        try home.noteStagedKit(Pins.notProtonVersion)
+        try ProfileAuthoring.write(Data(Pins.notProtonVersion.utf8), to: SteamAddon(paths: paths).versionNote)
+        try ProfileAuthoring.write(Data(), to: NotProtonKit(paths: paths).payload.appending(path: "run"))
+        let setup = ProfileSetup(store: GameProfileStore(paths: paths))
+        let length = try #require(EngineSpec.wine1123.pin.size)
+        #expect(setup.inspect([id, "3722330"]) == [id: .install(.wine1123, bytes: length)])
+        let archive = Downloader(paths: paths).destination(for: EngineSpec.wine1123.pin)
+        try ProfileAuthoring.write(Data(repeating: 1, count: 100), to: archive.appendingPathExtension("part"))
+        #expect(setup.inspect([id])[id] == .install(.wine1123, bytes: length - 100))
+        #expect(!FileManager.default.fileExists(atPath: setup.store.root.path))
+        #expect(EngineStore(paths: paths).defaultEngine() == .wine1119)
+        #expect(!ProfileSteamTool.catalogNeedsInstall(store: setup.store))
+        try setup.store.setEnabled(false, for: id)
+        #expect(setup.inspect([id])[id] == .off)
+        try setup.store.setEnabled(true, for: id)
+        try home.noteStagedKit(Pins.notProtonEarlierVersion)
+        guard case .blocked = setup.inspect([id])[id] else { Issue.record("An outdated bridge needs shared upkeep."); return }
+    }
+
+    @Test func pendingCheckpointOffersTheRemainingStepAfterRelaunch() throws {
+        let home = Home()
+        defer { home.remove() }
+        let setup = ProfileSetup(store: GameProfileStore(paths: home.paths))
+        let file = setup.store.root.appending(path: "setup/\(id).json")
+        var checkpoint = ProfileSetup.Checkpoint(restart: true)
+        try ProfileAuthoring.write(checkpoint, to: file)
+        #expect(setup.inspect([id])[id] == .recover)
+        checkpoint.finished = true
+        try ProfileAuthoring.write(checkpoint, to: file)
+        #expect(setup.inspect([id])[id] == .reopen)
+        checkpoint.restart = false
+        try ProfileAuthoring.write(checkpoint, to: file)
+        #expect(setup.inspect([id])[id] == .recover)
+    }
+
+    @Test func recoveryRestoresExactGameSettingsAndLeavesOtherGamesAlone() throws {
+        let home = Home()
+        defer { home.remove() }
+        let paths = home.paths
+        let store = GameProfileStore(paths: paths)
+        let setup = ProfileSetup(store: store)
+        let tool = ProfileSteamTool(store: store)
+        let config = SteamConfig(paths: paths, steamIsRunning: { false })
+        let local = paths.steamData.appending(path: "userdata/1/config/localconfig.vdf")
+        try ProfileAuthoring.write(Data(), to: local)
+        try ProfileAuthoring.write(Data(), to: paths.steamConfig)
+        try config.setCompatTool(appID: "10", tool: EngineSpec.wine1119.toolName)
+        try config.setLaunchOptions(appID: "11", "keep")
+        try config.setCompatTool(appID: id, tool: EngineSpec.wine1119.toolName)
+        try config.edit(paths.steamConfig) { $0.set(.string("custom"), at: SteamConfig.mappingPath + [id, "config"]) }
+        try config.setLaunchOptions(appID: id, "player options")
+        let original = try VDF.load(paths.steamConfig)
+        let originalLocal = try VDF.load(local)
+        var saved = ProfileSetup.Checkpoint(restart: false)
+        try setup.capture(&saved, id: id, tool: tool, config: config)
+        try config.setCompatTool(appID: id, tool: tool.name)
+        try config.setLaunchOptions(appID: id, "changed")
+        try ProfileAuthoring.write("temporary", to: tool.record(id))
+        try setup.restore(saved, id: id, tool: tool, config: config)
+        #expect(try VDF.load(paths.steamConfig) == original)
+        #expect(try VDF.load(local) == originalLocal)
+        #expect(!FileManager.default.fileExists(atPath: tool.record(id).path))
+        try config.setCompatTool(appID: id, tool: "third-party")
+        guard case .blocked(let reason) = setup.inspect([id])[id] else { Issue.record("Expected a blocked third-party mapping."); return }
+        #expect(reason.contains("different Steam compatibility tool"))
+    }
+}
+
 @Suite struct SteamPlayUpdateOfferTests {
     @Test func anInstallMadeByAnEarlierTanninIsOfferedOneUpdate() throws {
         let home = Home()

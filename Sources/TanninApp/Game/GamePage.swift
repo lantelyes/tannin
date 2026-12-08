@@ -8,7 +8,6 @@ struct GamePage: View {
     let game: LibraryGame
 
     @State private var draft: SettingsDraft
-    @State private var profileEnabled = true
     @State private var isConfirmingQuit = false
     @State private var isConfirmingRemoval = false
     /// The move the user asked for and has not confirmed yet.
@@ -52,7 +51,6 @@ struct GamePage: View {
         // The artwork runs under the toolbar, so the toolbar draws nothing of its own behind its buttons.
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar { toolbar }
-        .onChange(of: game.appID, initial: true) { profileEnabled = model.profileEnabled(game.appID) }
         .onChange(of: draft.layer) {
             // Settings that belong to the renderer just left would do nothing, so they are not carried over.
             let trimmed = SettingsDraft(draft.settings.keeping(onlyWhatAppliesTo: effectiveLayer))
@@ -102,15 +100,8 @@ struct GamePage: View {
             HStack(spacing: 8) {
                 GameStatusLine(game: game)
                 Spacer(minLength: 12)
-                if model.hasProfile(game.appID) {
-                    Picker("Profile", selection: Binding(get: { profileEnabled }, set: { enabled in
-                        model.chooseProfile(enabled, for: game.appID)
-                        profileEnabled = model.profileEnabled(game.appID)
-                    })) {
-                        Text("Optimized").tag(true)
-                        Text("Default").tag(false)
-                    }
-                    .fixedSize()
+                if let readiness = model.profileReadiness[game.appID] {
+                    GameProfileControl(id: game.appID, readiness: readiness)
                 } else {
                     HStack(spacing: 6) {
                         Text("Profile").foregroundStyle(.secondary)

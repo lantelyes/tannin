@@ -74,7 +74,7 @@ public enum ProfileRuntime {
     var edited: [String: ProfileOperation] = [:]
   }
 
-  private static func lock<T>(_ file: URL, _ work: () throws -> T) throws -> T {
+  static func lock<T>(_ file: URL, _ work: () throws -> T) throws -> T {
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     let fd = open(file.path, O_RDWR | O_CREAT | O_NOFOLLOW, 0o600)

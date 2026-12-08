@@ -22,7 +22,7 @@ struct GameStatusLine: View {
         case .notInstalled, .installing: return .download
         case .installed:
             guard model.status != nil else { return .pending }
-            guard let problem = model.problem else { return .ok }
+            guard let problem = model.problem else { return model.profileSubtitle(game.appID) == nil ? .ok : .pending }
             return problem.isWarning ? .warning : .pending
         }
     }
@@ -33,7 +33,9 @@ struct GameStatusLine: View {
         case .installing: return "Installing in Steam"
         case .installed:
             guard model.status != nil else { return "Checking" }
-            return model.problem == nil ? "Ready to play" : "Can’t start right now"
+            if model.problem != nil { return "Can’t start right now" }
+            if model.profileSetupID == game.appID { return model.profileSubtitle(game.appID) ?? "Setting up" }
+            return model.profileSubtitle(game.appID) == nil ? "Ready to play" : "Installed"
         }
     }
 

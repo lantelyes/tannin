@@ -1,0 +1,236 @@
+import Foundation
+
+/// The work still needed for an installed game's enabled profile.
+public enum ProfileReadiness: Equatable, Sendable {
+    case off, ready, install(EngineSpec, bytes: Int64), use(EngineSpec), apply, recover, reopen, blocked(String)
+}
+
+public enum ProfileSetupStage: Equatable, Sendable {
+    case installing, waitingForGame, applying, openingSteam
+}
+
+public struct ProfileSetup: Sendable {
+    public let store: GameProfileStore
+    private var paths: Paths { store.paths }
+
+    public init(store: GameProfileStore = .init()) { self.store = store }
+
+    private func journal(_ id: String) -> URL { store.root.appending(path: "setup/\(id).json") }
+
+    /// Inspect the library once. Games that share an engine share the runner and payload checks.
+    public func inspect(_ ids: [String]) -> [String: ProfileReadiness] {
+        let engines = EngineStore(paths: paths)
+        let config = SteamConfig(paths: paths)
+        let mapped = config.compatTools()
+        let fallback = engines.defaultEngine()
+        var validRunners: [EngineSpec: Bool] = [:]
+        var validPayload: [EngineSpec: Bool] = [:]
+        var result: [String: ProfileReadiness] = [:]
+        for id in ids where store.hasProfile(id) {
+            do {
+                let url = journal(id)
+                if FileManager.default.fileExists(atPath: url.path) {
+                    let checkpoint = try load(url)
+                    result[id] = checkpoint.finished && checkpoint.restart ? .reopen : .recover
+                    continue
+                }
+                guard store.isEnabled(id) else { result[id] = .off; continue }
+                let profile = try store.effectiveCatalog(id).load(id)
+                guard let required = EngineSpec.all.first(where: { $0.build == profile.game.engine }) else {
+                    throw ProfileError("This profile requires an unsupported Wine version.")
+                }
+                let tool = ProfileSteamTool(store: store, spec: required)
+                let selected = tool.underlyingTool(mapped[id], for: id)
+                if let selected, !selected.isEmpty, EngineSpec.named(tool: selected) == nil {
+                    result[id] = .blocked("This game uses a different Steam compatibility tool.")
+                    continue
+                }
+                guard NotProtonKit(paths: paths).stagedVersion == Pins.notProtonVersion,
+                      SteamAddon(paths: paths).installedVersion() == Pins.notProtonVersion,
+                      FileManager.default.fileExists(atPath: NotProtonKit(paths: paths).payload.appending(path: "run").path)
+                else { result[id] = .blocked("Open Steam Play to finish updating the Steam bridge."); continue }
+                guard let fallback, Runner.listedTools(paths: paths).contains(fallback.toolName) else { result[id] = .blocked("Finish setting up Steam Play first."); continue }
+                if validRunners[required] == nil {
+                    validRunners[required] = engines.isInstalled(required) &&
+                        !Runner(paths: paths, spec: required).verify().contains { $0.state == .broken }
+                }
+                if validRunners[required] != true {
+                    let archive = Downloader(paths: paths).destination(for: required.pin)
+                    let cached = Engine(paths: paths, spec: required).isInstalled || (required.pin.size != nil && Hashing.fileSize(archive) == required.pin.size)
+                    let partial = Hashing.fileSize(archive.appendingPathExtension("part")) ?? 0
+                    let bytes = cached ? 0 : max(0, (required.pin.size ?? 0) - partial)
+                    result[id] = .install(required, bytes: bytes)
+                } else if (selected.flatMap(EngineSpec.named(tool:)) ?? fallback) != required {
+                    result[id] = .use(required)
+                } else if mapped[id] != tool.name {
+                    result[id] = .apply
+                } else {
+                    if validPayload[required] == nil {
+                        let bundled = try store.catalog.appIDs()
+                        validPayload[required] = tool.payloadIsCurrent(ids: bundled)
+                    }
+                    result[id] = validPayload[required] == true ? .ready : .apply
+                }
+            } catch { result[id] = .blocked(String(describing: error)) }
+        }
+        return result
+    }
+
+    // Write before touching Steam. A retry can restore just this game's choices, even after a process exit.
+    struct Checkpoint: Codable {
+        var restart: Bool
+        var captured = false
+        var mapping: String?
+        var options: String?
+        var record: Data?
+        var backupID = UUID()
+        var backedUp = false
+        var finished = false
+    }
+
+    private func load(_ url: URL) throws -> Checkpoint {
+        try JSONDecoder().decode(Checkpoint.self, from: Data(contentsOf: url))
+    }
+
+    func capture(_ saved: inout Checkpoint, id: String, tool: ProfileSteamTool, config: SteamConfig) throws {
+        let mapping = try VDF.load(paths.steamConfig).value(at: SteamConfig.mappingPath + [id])
+        saved.mapping = mapping.map { VDF.serialize(.object([VDFPair(id, $0)])) }
+        saved.options = try VDF.load(config.localConfig()).value(at: SteamConfig.launchOptionsPath(id))?.string
+        let record = tool.record(id)
+        saved.record = FileManager.default.fileExists(atPath: record.path) ? try Data(contentsOf: record) : nil
+        saved.captured = true
+    }
+
+    func restore(_ saved: Checkpoint, id: String, tool: ProfileSteamTool, config: SteamConfig) throws {
+        guard saved.captured else { return }
+        let mapping = try saved.mapping.flatMap { try VDF.parse($0)[id] }
+        let path = SteamConfig.mappingPath + [id]
+        if try VDF.load(paths.steamConfig).value(at: path) != mapping {
+            try config.edit(paths.steamConfig) { vdf in
+                if let mapping { vdf.set(mapping, at: path) } else { vdf.remove(at: path) }
+            }
+        }
+        if try VDF.load(config.localConfig()).value(at: SteamConfig.launchOptionsPath(id))?.string != saved.options {
+            let path = SteamConfig.launchOptionsPath(id)
+            try config.edit(config.localConfig()) { vdf in
+                if let options = saved.options { vdf.set(.string(options), at: path) } else { vdf.remove(at: path) }
+            }
+        }
+        let record = tool.record(id)
+        if let data = saved.record { try ProfileAuthoring.write(data, to: record) }
+        else if FileManager.default.fileExists(atPath: record.path) { try FileManager.default.removeItem(at: record) }
+    }
+
+    public func run(_ id: String, context: WorkContext, stage: @Sendable (ProfileSetupStage) -> Void) throws {
+        try GameProfile.validateAppID(id)
+        try ProfileRuntime.lock(store.root.appending(path: "setup.lock")) {
+            try runLocked(id, context: context, stage: stage)
+        }
+    }
+
+    private func runLocked(_ id: String, context: WorkContext, stage: @Sendable (ProfileSetupStage) -> Void) throws {
+        let state = inspect([id])[id]
+        if state == .ready { return }
+        if case .blocked(let message) = state { throw ProfileError(message) }
+        guard store.isEnabled(id), let profile = try? store.effectiveCatalog(id).load(id),
+              let required = EngineSpec.all.first(where: { $0.build == profile.game.engine }) else {
+            throw ProfileError("This game profile is unavailable.")
+        }
+        let fm = FileManager.default
+        let tool = ProfileSteamTool(store: store, spec: required)
+        let file = journal(id)
+        var previous = fm.fileExists(atPath: file.path) ? try load(file) : nil
+        let steam = SteamInstall(paths: paths)
+        if previous?.finished == true {
+            if previous?.restart == true && !steam.isRunning() { try SteamLauncher(paths: paths).openSteam() }
+            try fm.removeItem(at: file)
+            return
+        }
+        let engines = EngineStore(paths: paths)
+        func waitForGames() throws {
+            if WindowsGames.anyRunning(paths: paths) {
+                stage(.waitingForGame)
+                repeat {
+                    try context.cancellation?.check()
+                    Thread.sleep(forTimeInterval: 1)
+                } while WindowsGames.anyRunning(paths: paths)
+            }
+        }
+        guard try Hashing.sha256(of: NotProtonKit(paths: paths).payload.appending(path: "run")) == ProfileSteamTool.stockDigest else {
+            throw ProfileError("Open Steam Play to repair the Steam bridge.")
+        }
+        if !engines.isInstalled(required) || Runner(paths: paths, spec: required).verify().contains(where: { $0.state == .broken }) {
+            if Runner(paths: paths, spec: required).exists { try waitForGames() }
+            stage(.installing)
+            try engines.install(required, context)
+            guard !Runner(paths: paths, spec: required).verify().contains(where: { $0.state == .broken }) else {
+                throw ProfileError("The Wine runner could not be verified.")
+            }
+        }
+        try context.cancellation?.check()
+        try waitForGames()
+        stage(.applying)
+        let wasOpen = steam.isRunning()
+        let restart = wasOpen || previous?.restart == true
+        let config = SteamConfig(paths: paths)
+        var checkpoint = previous ?? Checkpoint(restart: restart)
+        checkpoint.restart = restart
+        try ProfileAuthoring.write(checkpoint, to: file)
+        previous = checkpoint
+        do {
+            if wasOpen { try SteamAddon(paths: paths).stopSteam() }
+            guard !steam.isRunning(), !WindowsGames.anyRunning(paths: paths) else { throw UpkeepError.gameRunning }
+            let mapping = config.compatTool(appID: id)
+            if let selected = tool.underlyingTool(mapping, for: id), EngineSpec.named(tool: selected) == nil {
+                throw ProfileError("This game uses a different Steam compatibility tool.")
+            }
+            if checkpoint.captured {
+                try restore(checkpoint, id: id, tool: tool, config: config)
+            } else {
+                try capture(&checkpoint, id: id, tool: tool, config: config)
+            }
+            try ProfileAuthoring.write(checkpoint, to: file)
+            previous = checkpoint
+            guard let from = engines.engine(for: id) else { throw EngineStoreError.isTheOnlyOne }
+            if from != required && !checkpoint.backedUp {
+                let copies = EnvironmentCopy(paths: paths)
+                if copies.info(appID: id)?.setupID != checkpoint.backupID {
+                    try copies.make(appID: id, from: from, to: required, setupID: checkpoint.backupID)
+                }
+                checkpoint.backedUp = true
+                try ProfileAuthoring.write(checkpoint, to: file)
+                previous = checkpoint
+            }
+            try tool.install(ids: [id], updateMappings: false)
+            // Keep a compatible follow-default choice on a registration-only repair.
+            let pin = from == required ? engines.pin(appID: id) : required
+            try GameMove(paths: paths).move(appID: id, to: pin, now: Date(), backupMade: true)
+            guard config.compatTool(appID: id) == tool.name, engines.engine(for: id) == required,
+                  tool.payloadIsCurrent(ids: [id]) else { throw ProfileError("Steam’s game profile could not be verified.") }
+            checkpoint.finished = true
+            try ProfileAuthoring.write(checkpoint, to: file)
+        } catch {
+            let failure = error
+            var recoveryError: Error?
+            if var saved = previous, saved.captured, !steam.isRunning() {
+                do {
+                    let selected = tool.underlyingTool(config.compatTool(appID: id), for: id)
+                    if selected == nil || EngineSpec.named(tool: selected ?? "") != nil {
+                        try restore(saved, id: id, tool: tool, config: config)
+                        saved.captured = false
+                        try ProfileAuthoring.write(saved, to: file)
+                    }
+                } catch { recoveryError = error }
+            }
+            if restart && !steam.isRunning() {
+                do { try SteamLauncher(paths: paths).openSteam() } catch { recoveryError = error }
+            }
+            throw recoveryError ?? failure
+        }
+        if restart {
+            stage(.openingSteam)
+            try SteamLauncher(paths: paths).openSteam()
+        }
+        try fm.removeItem(at: file)
+    }
+}

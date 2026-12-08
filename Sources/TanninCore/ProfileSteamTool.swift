@@ -70,28 +70,28 @@ public struct ProfileSteamTool: Sendable {
       !ids.isEmpty || fm.fileExists(atPath: marker.path),
       fm.fileExists(atPath: NotProtonKit(paths: store.paths).payload.appending(path: "run").path)
     else { return false }
-    guard (try? String(contentsOf: marker, encoding: .utf8)) == stamp else { return true }
-    if ["run", "profile-driver", "tannin"].contains(where: {
-      !fm.isExecutableFile(atPath: directory.appending(path: $0).path)
-    }) {
-      return true
-    }
-    guard let components = try? bundledComponents() else { return true }
+    return !payloadIsCurrent(ids: ids)
+  }
+
+  /// A per-game Wine choice is handled on the game page. Only shared files belong in Steam Play upkeep.
+  func payloadIsCurrent(ids: [String]) -> Bool {
+    let fm = FileManager.default
+    let marker = directory.appending(path: "tannin-profile-version")
+    guard (try? String(contentsOf: marker, encoding: .utf8)) == stamp else { return false }
+    guard ["run", "profile-driver", "tannin"].allSatisfy({
+      fm.isExecutableFile(atPath: directory.appending(path: $0).path)
+    }), (try? Hashing.sha256(of: directory.appending(path: "tannin"))) == Self.helperDigest,
+      ["toolmanifest.vdf", "compatibilitytool.vdf", "build", "flavor"].allSatisfy({ fm.fileExists(atPath: directory.appending(path: $0).path) }),
+      let components = try? bundledComponents() else { return false }
     for (_, component) in components where component.engine == spec.build {
       let variant = store.paths.notproton.appending(path: "variants/\(component.name).conf")
       let asset = store.root.appending(path: "components/\(component.sha256)/\(component.file)")
-      if !fm.fileExists(atPath: variant.path) || !fm.fileExists(atPath: asset.path) { return true }
-    }
-    let mapped = SteamConfig(paths: store.paths).compatTools()
-    let fallback = EngineStore(paths: store.paths).defaultEngine()
-    if ids.contains(where: { id in
-      mapped[id] != name && (try? shouldRoute(id, current: mapped[id], fallback: fallback)) == true
-    }) {
-      return true
+      guard fm.fileExists(atPath: variant.path), (try? Hashing.sha256(of: asset)) == component.sha256 else { return false }
     }
     let staged = ProfileCatalog(root: directory.appending(path: "Profiles"))
-    return ids.contains {
-      (try? staged.load($0).fingerprint) != (try? store.catalog.load($0).fingerprint)
+    return ids.allSatisfy { id in
+      guard let bundled = try? store.catalog.load(id) else { return false }
+      return (try? staged.load(id).fingerprint) == bundled.fingerprint
     }
   }
   private func shouldRoute(_ id: String, current: String?, fallback: EngineSpec?) throws -> Bool {
@@ -101,7 +101,7 @@ public struct ProfileSteamTool: Sendable {
       || ((underlying ?? "").isEmpty && fallback == spec)
   }
 
-  private func record(_ id: String) -> URL {
+  func record(_ id: String) -> URL {
     store.root.appending(path: "routing/\(id).json")
   }
 
@@ -162,7 +162,7 @@ public struct ProfileSteamTool: Sendable {
     }
   }
 
-  public func install(ids: [String]? = nil) throws {
+  public func install(ids: [String]? = nil, updateMappings: Bool = true) throws {
     let fm = FileManager.default
     let ids = try ids ?? store.catalog.appIDs()
     guard
@@ -180,7 +180,7 @@ public struct ProfileSteamTool: Sendable {
     let config = SteamConfig(paths: store.paths)
     let mapped = config.compatTools()
     let fallback = EngineStore(paths: store.paths).defaultEngine()
-    let active = try ids.filter { try shouldRoute($0, current: mapped[$0], fallback: fallback) }
+    let active = updateMappings ? try ids.filter { try shouldRoute($0, current: mapped[$0], fallback: fallback) } : []
     let parent = directory.deletingLastPathComponent()
     try fm.createDirectory(at: parent, withIntermediateDirectories: true)
     let staged = parent.appending(path: ".profile-install-\(UUID())")

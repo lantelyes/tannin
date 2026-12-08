@@ -21,6 +21,11 @@ struct Fixture {
     var isShowingSteamPlaySheet = false
     /// What Tannin knows about its own updates; nil is a copy that cannot update itself.
     var updates: UpdateStatus?
+    var profileReadiness: [String: ProfileReadiness] = [:]
+    var profileSetupID: String?
+    var profileStage: ProfileSetupStage?
+    var profileDownload: DownloadProgress?
+    var profileRetry: Set<String> = []
     var upkeep: [Upkeep.Item] = []
     var upkeepProgress: UpkeepProgress?
     var upkeepDownload: DownloadProgress?
@@ -49,6 +54,12 @@ struct Fixture {
             ("game-d3dmetal", chosen("NOTPROTON_ENV_TANNIN_LAYER=d3dmetal D3DM_ENABLE_METALFX=1 D3DM_MAX_FPS=60 %command%", ran: .d3dMetal)),
             ("game-dxmt", chosen("NOTPROTON_RUNNER_VARIANT=tannin-dxmt-1123 DXMT_CONFIG=d3d11.preferredMaxFrameRate=60 %command%", ran: .dxmt)),
             ("game-dxvk", chosen("NOTPROTON_RUNNER_VARIANT=tannin-plain-1123 NOTPROTON_TANNIN_DXVK_1123=1 DXVK_ASYNC=1 DXVK_FRAME_RATE=60 %command%", ran: nil)),
+            ("profile-setup-missing", profileSetupFixture(.install(.wine1123, bytes: 478_481_396))),
+            ("profile-setup-downloading", profileSetupFixture(.install(.wine1123, bytes: 478_481_396), stage: .installing)),
+            ("profile-setup-switching", profileSetupFixture(.use(.wine1123), stage: .applying)),
+            ("profile-setup-ready", profileSetupFixture(.ready)),
+            ("profile-setup-off", profileSetupFixture(.off)),
+            ("profile-setup-retry", profileSetupFixture(.install(.wine1123, bytes: 296_000_000), retry: true)),
             ("game-profile-rdr2", Fixture(status: ready, library: Library(installed: [rdr2], notInstalled: []), selection: .game(rdr2.appID))),
             ("game-profile-default", Fixture(status: ready, library: library, selection: .game(lego.appID))),
             ("game-never-run", Fixture(status: ready, library: library, selection: .game(lego.appID))),
@@ -344,6 +355,25 @@ struct Fixture {
                                              options: "NOTPROTON_ENV_TANNIN_LAYER=d3dmetal D3DM_MAX_FPS=60 %command%", is32Bit: false)
     private static let library = Library(installed: [lego], notInstalled: [silentHunter, specOps])
     private static let threeGames = Library(installed: [lego, silentHunterInstalled, specOpsInstalled], notInstalled: [])
+    private static func profileSetupFixture(_ state: ProfileReadiness, stage: ProfileSetupStage? = nil, retry: Bool = false) -> Fixture {
+        let id = rdr2.appID
+        var fixture = Fixture(status: ready(on: .wine1119), library: Library(installed: [rdr2], notInstalled: []), selection: .game(id))
+        fixture.status.steamRunning = true
+        fixture.profileReadiness[id] = state
+        fixture.gameEngines[id] = GameEngine(pin: state == .ready ? .wine1123 : nil, runsOn: state == .ready ? .wine1123 : .wine1119)
+        fixture.engines = [EngineRow(spec: .wine1119, isInstalled: true, isDefault: true, games: [], size: nil),
+                           EngineRow(spec: .wine1123, isInstalled: state == .ready, isDefault: false, games: [], size: nil)]
+        if let stage {
+            fixture.profileSetupID = id
+            fixture.profileStage = stage
+            if stage == .installing {
+                fixture.profileDownload = DownloadProgress(name: "Wine", received: 182_000_000, total: 478_481_396, isVerifying: false)
+            }
+        }
+        if retry { fixture.profileRetry.insert(id) }
+        return fixture
+    }
+
     private static let rdr2 = game("1174180", "Red Dead Redemption 2", install: .installed)
 
     /// One game on D3DMetal, one drawn by Wine itself, one on DXMT.

@@ -38,6 +38,11 @@ final class AppModel {
     private(set) var engineProgress: EngineProgress?
     /// Which Wine engine each installed game uses.
     private(set) var gameEngines: [String: GameEngine] = [:]
+    private(set) var profileReadiness: [String: ProfileReadiness] = [:]
+    private(set) var profileSetupID: String?
+    private(set) var profileStage: ProfileSetupStage?
+    private(set) var profileDownload: DownloadProgress?
+    private(set) var profileRetry: Set<String> = []
     /// The copy of each game's Windows environment, where one has been made.
     private(set) var environmentCopies: [String: EnvironmentCopy.Info] = [:]
     /// Games moved to another Wine version since the app opened, for the notice on their page.
@@ -156,7 +161,11 @@ final class AppModel {
     }
 
     func canPlay(_ game: LibraryGame) -> Bool {
-        game.install == .installed && status != nil && problem == nil
+        guard game.install == .installed, status != nil, problem == nil, profileSetupID != game.appID else { return false }
+        switch profileReadiness[game.appID] {
+        case nil, .ready, .off: return true
+        default: return false
+        }
     }
 
     // MARK: Reading
@@ -220,6 +229,7 @@ final class AppModel {
                 engines: rows,
                 engineSizes: sizes,
                 gameEngines: gameEngines,
+                profiles: ProfileSetup(store: GameProfileStore(paths: paths)).inspect(games),
                 copies: copies,
                 fixedWindows: fixedWindows,
                 withEnvironment: withEnvironment,
@@ -251,6 +261,7 @@ final class AppModel {
         if engines != snapshot.engines { engines = snapshot.engines }
         engineSizes = snapshot.engineSizes
         if gameEngines != snapshot.gameEngines { gameEngines = snapshot.gameEngines }
+        if profileReadiness != snapshot.profiles { profileReadiness = snapshot.profiles }
         if environmentCopies != snapshot.copies { environmentCopies = snapshot.copies }
         if fixedWindows != snapshot.fixedWindows { fixedWindows = snapshot.fixedWindows }
         if gamesWithEnvironment != snapshot.withEnvironment { gamesWithEnvironment = snapshot.withEnvironment }
@@ -300,6 +311,11 @@ final class AppModel {
         engines = fixture.engines
         engineProgress = fixture.engineProgress
         gameEngines = fixture.gameEngines
+        profileReadiness = fixture.profileReadiness
+        profileSetupID = fixture.profileSetupID
+        profileStage = fixture.profileStage
+        profileDownload = fixture.profileDownload
+        profileRetry = fixture.profileRetry
         environmentCopies = fixture.environmentCopies
         recentlyMoved = fixture.recentlyMoved
         fixedWindows = fixture.fixedWindows
@@ -325,6 +341,11 @@ final class AppModel {
         selection = nil
         upkeepProgress = nil
         engineSize = nil
+        profileReadiness = [:]
+        profileSetupID = nil
+        profileStage = nil
+        profileRetry = []
+        profileDownload = nil
         engineProgress = nil
         recentlyMoved = []
         await refresh()
@@ -368,8 +389,66 @@ final class AppModel {
     func profileFailure(_ id: String) -> String? { GameProfileStore(paths: paths).failureMessage(for: id) }
     func profileEnabled(_ id: String) -> Bool { GameProfileStore(paths: paths).isEnabled(id) }
     func chooseProfile(_ enabled: Bool, for id: String) {
-        do { try GameProfileStore(paths: paths).setEnabled(enabled, for: id) }
+        guard !isBusy else { return }
+        do {
+            let store = GameProfileStore(paths: paths)
+            try store.setEnabled(enabled, for: id)
+            profileReadiness[id] = ProfileSetup(store: store).inspect([id])[id]
+            profileRetry.remove(id)
+        }
         catch { fail(error, title: "Couldn’t save the profile choice") }
+    }
+
+    func profileSubtitle(_ id: String) -> String? {
+        if profileSetupID == id {
+            switch profileStage {
+            case .installing: return profileDownload?.isVerifying == true ? "Verifying download" : "Installing Wine"
+            case .waitingForGame: return "Waiting for game to quit"
+            case .openingSteam: return "Opening Steam"
+            default: return "Setting up"
+            }
+        }
+        if profileRetry.contains(id) { return "Setup paused" }
+        switch profileReadiness[id] {
+        case nil, .ready, .off: return nil
+        default: return "Needs setup"
+        }
+    }
+
+    func setUpProfile(_ id: String) async {
+        guard !isBusy, !isShowingFixture, library.installed.contains(where: { $0.appID == id }) else { return }
+        let paths = paths
+        profileSetupID = id
+        activity = "Setting up the game profile"
+        profileRetry.remove(id)
+        let token = Cancellation()
+        cancellation = token
+        let context = WorkContext(quiet: true, progress: { [weak self] progress in
+            Task { @MainActor in
+                guard self?.profileSetupID == id else { return }
+                self?.profileDownload = progress
+            }
+        }, cancellation: token)
+        do {
+            let report: @Sendable (ProfileSetupStage) -> Void = { [weak self] stage in
+                Task { @MainActor in
+                    guard self?.profileSetupID == id else { return }
+                    self?.profileStage = stage
+                }
+            }
+            try await Task.detached {
+                try ProfileSetup(store: GameProfileStore(paths: paths)).run(id, context: context, stage: report)
+            }.value
+        } catch {
+            profileRetry.insert(id)
+            fail(error, title: "Game setup didn’t finish")
+        }
+        await refresh()
+        cancellation = nil
+        profileSetupID = nil
+        profileDownload = nil
+        profileStage = nil
+        activity = nil
     }
 
     func addSteamPlay() async {
