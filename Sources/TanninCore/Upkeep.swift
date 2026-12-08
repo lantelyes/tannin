@@ -83,6 +83,7 @@ public struct Upkeep: Sendable {
     /// What is behind. Empty when there is nothing to do, and when nothing has been installed at all
     /// (that is first-run setup's business, not this).
     public func plan() -> [Item] {
+        if SteamPlayBackup(paths: paths).exists { return [.steamPlay] }
         let store = EngineStore(paths: paths)
         let main = store.main()
         let runner = Runner(paths: paths, spec: main)
@@ -120,7 +121,11 @@ public struct Upkeep: Sendable {
     public func run(_ item: Item, _ context: WorkContext = WorkContext(quiet: true)) throws {
         guard !gameIsRunning() else { throw UpkeepError.gameRunning }
         switch item {
-        case .steamPlay: try updateSteamPlay(context)
+        case .steamPlay:
+            let profiles = GameProfileStore(paths: paths)
+            try ProfileRuntime.lock(profiles.root.appending(path: "setup.lock")) {
+                try updateSteamPlay(context)
+            }
         case .graphicsLayers: try rebuildRunner()
         case .gameProfiles:
             let wasRunning = SteamInstall(paths: paths).isRunning()
@@ -141,6 +146,12 @@ public struct Upkeep: Sendable {
         let kit = NotProtonKit(paths: paths)
         let addon = SteamAddon(paths: paths)
         let store = EngineStore(paths: paths)
+        let backup = SteamPlayBackup(paths: paths)
+        if backup.exists {
+            try addon.stopSteam()
+            guard !gameIsRunning() else { throw UpkeepError.gameRunning }
+            try backup.restore()
+        }
         let engines = store.installed()
         let enginesBehind = engines.filter { $0.isBehind(paths) }
         let earlierEngines = enginesBehind.map { ($0, $0.versionOnDisk(paths)) }
@@ -158,20 +169,7 @@ public struct Upkeep: Sendable {
         if steamPlayIsOn { try addon.stopSteam() }
         guard !gameIsRunning() else { throw UpkeepError.gameRunning }
 
-        // Keep what is about to be replaced. Clones, so this takes no time and almost no disk.
-        let kept = paths.notproton.appending(path: ".before-update")
-        try? fm.removeItem(at: kept)
-        try fm.createDirectory(at: kept, withIntermediateDirectories: true)
-        var replaced = NotProtonKit.stagedItems + ["tools", "variants", "plugins"]
-        replaced += engines.map { "runners/crossover-\($0.build)" }
-        replaced += engines.map { Runner(paths: paths, spec: $0).defaultsFile.lastPathComponent }
-        replaced = replaced.filter { fm.fileExists(atPath: paths.notproton.appending(path: $0).path) }
-        for item in replaced {
-            let copy = kept.appending(path: item)
-            try fm.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Shell.check("/bin/cp", ["-c", "-R", paths.notproton.appending(path: item).path, copy.path])
-        }
-        let keptNote = try? Data(contentsOf: kit.versionNote)
+        try backup.save(engines: engines, updating: enginesBehind, addonEnabled: steamPlayIsOn)
 
         do {
             try kit.unpackCurrent(context)
@@ -187,30 +185,23 @@ public struct Upkeep: Sendable {
                     throw RunnerError.kitIncomplete(["\(broken.name): \(broken.detail)"])
                 }
             }
-            // Last, because it is the one step that cannot be put back from a copy: Steam is signed again.
+            // Keep the player's Steam mappings. Only refresh drivers that 0.9.1 already managed.
+            let profiles = GameProfileStore(paths: paths)
+            for spec in engines {
+                let tool = ProfileSteamTool(store: profiles, spec: spec)
+                if tool.alreadyInstalled {
+                    let ids = try profiles.catalog.appIDs().filter { try profiles.effectiveCatalog($0).load($0).game.engine == spec.build }
+                    try tool.install(ids: ids, updateMappings: false)
+                }
+            }
+            try context.cancellation?.check()
             if steamPlayIsOn { try addon.enable() }
+            try InstallRecord.write(paths: paths)
+            try backup.finish()
         } catch {
-            // Back to the earlier releases: their engines and layer files were never touched.
-            for spec in enginesBehind {
-                try? fm.removeItem(at: Engine.root(paths: paths, version: spec.version))
-                try? fm.removeItem(at: NtdllPatch.folder(paths: paths, version: spec.version))
-                try? fm.removeItem(at: LayerStore.root(paths: paths, version: spec.version))
-            }
-            for item in replaced {
-                let live = paths.notproton.appending(path: item)
-                try? fm.removeItem(at: live)
-                try? fm.moveItem(at: kept.appending(path: item), to: live)
-            }
-            if earlierKit != nil {
-                if let keptNote { try? keptNote.write(to: kit.versionNote) } else { try? fm.removeItem(at: kit.versionNote) }
-                try? fm.removeItem(at: kit.folder(of: Pins.notProtonVersion))
-            }
-            try? fm.removeItem(at: kept)
+            try backup.restore()
             throw error
         }
-
-        try? fm.removeItem(at: kept)
-        try InstallRecord.write(paths: paths)
 
         // The earlier releases are no longer used by anything. Losing one of these to an error changes nothing.
         var retired: [URL] = []

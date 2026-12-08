@@ -261,6 +261,7 @@ import Testing
 
         func hash(_ url: URL) -> String? { try? Hashing.sha256(of: url) }
         let realAddon = SteamAddon(paths: real)
+        let previousAddon = realAddon.installedVersion()
         let realBefore = [hash(realAddon.installedLibrary), hash(real.steamInfoPlist), hash(real.installRecord),
                           hash(real.notproton.appending(path: "tools")), hash(real.notproton.appending(path: "bridge/steam.exe"))]
         let store = EngineStore(paths: paths, gameIsRunning: { false }, disposal: .delete)
@@ -272,7 +273,7 @@ import Testing
 
         #expect(!engines.isEmpty)
         #expect(addon.state() == .on)
-        #expect(addon.installedVersion() == Pins.notProtonEarlierVersion)
+        #expect(addon.installedVersion() == previousAddon)
         let upkeep = Upkeep(paths: paths, gameIsRunning: { false }, disposal: .delete)
         #expect(upkeep.plan() == [.steamPlay])
 
@@ -302,6 +303,6 @@ import Testing
         // The real install was only read.
         #expect(realBefore == [hash(realAddon.installedLibrary), hash(real.steamInfoPlist), hash(real.installRecord),
                                hash(real.notproton.appending(path: "tools")), hash(real.notproton.appending(path: "bridge/steam.exe"))])
-        #expect(realAddon.installedVersion() == Pins.notProtonEarlierVersion)
+        #expect(realAddon.installedVersion() == previousAddon)
     }
 }

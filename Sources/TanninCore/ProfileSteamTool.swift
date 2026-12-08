@@ -11,7 +11,7 @@ public struct ProfileSteamTool: Sendable {
   }
   public var name: String { "tannin-profiles-" + spec.build }
   var directory: URL { store.paths.steamData.appending(path: "compatibilitytools.d/\(name)") }
-  static let stockDigest = "95e538a408d80ede06f0773185e146fa86f3ce09774a29189a1bf20498358ba1"
+  static let stockDigest = "ea1b381fda293e93bbfb5d96c91e164310db8f16e700fbbaf3a8b93e7b2f6bdf"
 
   public static var helper: URL? {
     guard let executable = Bundle.main.executableURL else { return nil }
@@ -22,7 +22,7 @@ public struct ProfileSteamTool: Sendable {
   }
   private static let helperDigest = helper.flatMap { try? Hashing.sha256(of: $0) } ?? ""
 
-  private var alreadyInstalled: Bool {
+  var alreadyInstalled: Bool {
     FileManager.default.fileExists(atPath: directory.appending(path: "tannin-profile-version").path)
   }
 
@@ -60,7 +60,7 @@ public struct ProfileSteamTool: Sendable {
   private var stamp: String {
     let recipes = (try? store.catalog.appIDs().map { try store.catalog.load($0).fingerprint }) ?? []
     let components = ((try? bundledComponents()) ?? []).map { $0.1.sha256 }.sorted()
-    return ([Self.helperDigest] + recipes + components).joined(separator: "\n") + "\n"
+    return ([Self.stockDigest, Self.helperDigest] + recipes + components).joined(separator: "\n") + "\n"
   }
 
   public var needsInstall: Bool {
@@ -172,10 +172,11 @@ public struct ProfileSteamTool: Sendable {
     guard let cli = Self.helper else {
       throw ProfileError("The packaged profile helper is missing.")
     }
-    guard !SteamInstall(paths: store.paths).isRunning() else { throw SteamConfigError.steamRunning }
+    if store.paths.steamData.standardizedFileURL == Paths().steamData.standardizedFileURL,
+       SteamInstall(paths: store.paths).isRunning() { throw SteamConfigError.steamRunning }
     let source = NotProtonKit(paths: store.paths).payload.appending(path: "run")
     guard try Hashing.sha256(of: source) == Self.stockDigest else {
-      throw ProfileError("This profile tool requires NotProton 1.2.9.")
+      throw ProfileError("This profile tool requires NotProton \(Pins.notProtonVersion).")
     }
     let config = SteamConfig(paths: store.paths)
     let mapped = config.compatTools()

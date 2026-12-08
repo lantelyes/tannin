@@ -55,11 +55,11 @@ public enum Pins {
     /// NotProton release: Steam add-on, Steam bridge, signatures, helpers.
     public static let notProton = Pin(
         name: notProtonDownloadName(version: notProtonVersion),
-        urls: ["https://github.com/NotProtonNot/NotProton/releases/download/v1.2.9/NotProton.zip"],
-        sha256: "6837e38327e904dd60ef6dbeb06afa8e0c48233c8632e0a60365c88928237a69",
-        size: 73_655_274
+        urls: ["https://github.com/NotProtonNot/NotProton/releases/download/v1.3.0/NotProton.zip"],
+        sha256: "e00bbdef74e4300678f768262cabbb7a7bd6b56bc9e9ccc29cd2bb20d266639a",
+        size: 73_783_840
     )
-    public static let notProtonVersion = "1.2.9"
+    public static let notProtonVersion = "1.3.0"
     /// The release every Tannin up to 0.7 installed. An install with no note of its version is on this one.
     public static let notProtonEarlierVersion = "1.2.6"
     public static func notProtonDownloadName(version: String) -> String { "NotProton-\(version).zip" }

@@ -153,6 +153,35 @@ private struct Home {
     }
 }
 
+@Suite struct SteamPlayRecoveryTests {
+    @Test func interruptedUpdateRestoresTheDriverAndRemovesNewSharedFiles() throws {
+        let home = Home()
+        defer { home.remove() }
+        let paths = home.paths
+        let fm = FileManager.default
+        let tool = ProfileSteamTool(store: GameProfileStore(paths: paths), spec: .wine1123)
+        try fm.createDirectory(at: tool.directory, withIntermediateDirectories: true)
+        let driver = tool.directory.appending(path: "profile-driver")
+        try Data("old driver".utf8).write(to: driver)
+        try fm.createDirectory(at: paths.notproton, withIntermediateDirectories: true)
+        let helper = paths.notproton.appending(path: "ownlaunch")
+        let config = paths.steamConfig
+        try fm.createDirectory(at: config.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("player mappings".utf8).write(to: config)
+        try SteamPlayBackup(paths: paths).save(engines: [.wine1123], updating: [], addonEnabled: false)
+        try Data("new driver".utf8).write(to: driver)
+        try Data().write(to: helper)
+        #expect(Upkeep(paths: paths, gameIsRunning: { false }).plan() == [.steamPlay])
+        #expect(throws: UpkeepError.self) { try Upkeep(paths: paths, gameIsRunning: { true }).run(.steamPlay) }
+        let recovery = SteamPlayBackup(paths: paths)
+        try recovery.restore()
+        #expect(!recovery.exists)
+        #expect(try String(contentsOf: driver, encoding: .utf8) == "old driver")
+        #expect(!fm.fileExists(atPath: helper.path))
+        #expect(try String(contentsOf: config, encoding: .utf8) == "player mappings")
+    }
+}
+
 @Suite struct ProfileSetupUpgradeTests {
     private let id = "1174180"
 

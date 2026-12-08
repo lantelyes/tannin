@@ -169,7 +169,7 @@ copies only D3DMetal, and doesn't change the disk image.
 
 | Component | Source | How Tannin gets it |
 |---|---|---|
-| Steam add-on and Steam bridge | [NotProton](https://github.com/NotProtonNot/NotProton) 1.2.9 | Downloaded, SHA-256 pinned |
+| Steam add-on and Steam bridge | [NotProton](https://github.com/NotProtonNot/NotProton) 1.3.0 | Downloaded, SHA-256 pinned |
 | Wine | [winecx-gptk](https://github.com/dappermint/winecx-gptk) 4.9.0 (Wine 11.23, CrossOver 26.3 sources) | Downloaded, SHA-256 pinned |
 | Earlier Wine versions (optional) | winecx-gptk [4.8.11](https://github.com/frankea/winecx-gptk) (Wine 11.19) and [4.7.3](https://github.com/dappermint/winecx-gptk) (Wine 11.17) | Downloaded when you install one, SHA-256 pinned |
 | D3DMetal (optional) | Apple Game Porting Toolkit 4 | You download it from Apple. Tannin verifies Apple's signature and copies D3DMetal |

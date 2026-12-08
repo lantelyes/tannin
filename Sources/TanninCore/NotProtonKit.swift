@@ -132,6 +132,12 @@ public struct NotProtonKit: Sendable {
         try copy(payload.appending(path: "iconmaker"), target.appending(path: "iconmaker"), executable: true)
         try copy(payload.appending(path: "appinfo"), target.appending(path: "appinfo"), executable: true)
 
+        if version == Pins.notProtonVersion {
+            for name in Self.currentHelpers {
+                try copy(payload.appending(path: name), target.appending(path: name), executable: name == "ownlaunch")
+            }
+        }
+
         // Fonts stand in for the Windows fonts games expect.
         let fonts = payload.appending(path: "fonts")
         if fm.fileExists(atPath: fonts.path) {
@@ -143,7 +149,8 @@ public struct NotProtonKit: Sendable {
     }
 
     /// What `stage` writes into the add-on's folder, for keeping a copy of before it is replaced.
-    static let stagedItems = ["bridge", "signatures", "overlay-shim.dylib", "iconmaker", "appinfo", "fonts"]
+    static let currentHelpers = ["ownlaunch", "plugin-host.dylib"]
+    static let stagedItems = ["bridge", "signatures", "overlay-shim.dylib", "iconmaker", "appinfo", "fonts"] + currentHelpers
 
     /// Downloads Valve's packages from Valve's servers and places the pinned files in the bridge folder.
     public func installValveFiles(quiet: Bool = false) throws {
@@ -188,7 +195,8 @@ public struct NotProtonKit: Sendable {
 
     public func missingStagedFiles() -> [String] {
         let fm = FileManager.default
-        var missing = Self.stagedFiles.filter { !fm.fileExists(atPath: paths.notproton.appending(path: $0).path) }
+        let required = Self.stagedFiles + (version == Pins.notProtonVersion ? Self.currentHelpers : [])
+        var missing = required.filter { !fm.fileExists(atPath: paths.notproton.appending(path: $0).path) }
         let signatures = (try? fm.contentsOfDirectory(atPath: paths.notproton.appending(path: "signatures/macos.arm64").path)) ?? []
         if !signatures.contains(where: { $0.hasSuffix(".json") }) { missing.append("signatures/macos.arm64/*.json") }
         return missing

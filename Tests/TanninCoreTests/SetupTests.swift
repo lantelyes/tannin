@@ -228,7 +228,7 @@ final class ProgressLog: @unchecked Sendable {
         #expect(pins.map(\.name) == [EngineSpec.forSetup.pin.name, Pins.notProton.name, Pins.valveLinux.name, Pins.valveWin64.name])
         #expect(pins.allSatisfy { ($0.size ?? 0) > 0 })
         #expect(Setup.downloadBytes == engine + bridge)
-        #expect(Setup.downloadBytes == 653_540_247)
+        #expect(Setup.downloadBytes == 653_668_813)
     }
 
     @Test func beforeAnythingIsReadAndBeforeAnythingIsStarted() {
