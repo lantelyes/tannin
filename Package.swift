@@ -10,7 +10,7 @@ let package = Package(
         .executable(name: "TanninApp", targets: ["TanninApp"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.5.0"),
+        .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
         // In-app updates. Only the app links it; the core library and the command line tool do not.
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
     ],
