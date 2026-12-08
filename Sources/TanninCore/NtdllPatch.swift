@@ -41,7 +41,7 @@ public struct NtdllPatch: Sendable {
     public var pins: [NtdllPin] { Self.pins(version: spec.versionOnDisk(paths)) }
 
     static let pinsByVersion: [String: [NtdllPin]] = [
-        "4.9.0": pins1123, "4.8.11": pins1119, "4.8.3": pins1119Earlier, "4.7.3": pins1117,
+        "4.9.0": pins1123, "4.8.11": pins1119, "4.8.3": pins1119Earlier, "4.7.3": pins1117, "4.7.4": pins1117Current,
     ]
 
     /// winecx 4.9.0 (Wine 11.23). Its 32-bit ntdll has no room for the detour, so the patch adds a section for
@@ -86,6 +86,20 @@ public struct NtdllPatch: Sendable {
                  detourFile: "detour32-winecx-4.7.3.bin",
                  detourSHA256: "085df281ffe81c2803f44dd30df885248e5510c8560f0f20a5ae36e8446f7559",
                  patchedSHA256: "628d08854dc42009f63dc489005c2a49a3f1fe4c6a949dc1ac505915004e5b70"),
+    ]
+
+    /// 4.7.4 changes only the PE timestamp and checksum on both architectures.
+    static let pins1117Current: [NtdllPin] = [
+        NtdllPin(arch: "x86_64",
+                 cleanSHA256: "decc1143becd4f77ff64c178fd2fb82b3e9f03c59135e5f403329a3f8fa544c6",
+                 detourFile: "detour2-winecx-4.7.3.bin",
+                 detourSHA256: "e1bbd185b19de3e23d627ae3a8bf25ed1b767bff5690102c5312a5ed3813e736",
+                 patchedSHA256: "5252615a69baadd8ece334a075f048099e66d088dcc5a59d3c42152e000902fb"),
+        NtdllPin(arch: "i386",
+                 cleanSHA256: "8602912d6fa25ee5ba8af50adcd8c99da2e0082e419b8e38bc8119c245e198e2",
+                 detourFile: "detour32-winecx-4.7.3.bin",
+                 detourSHA256: "085df281ffe81c2803f44dd30df885248e5510c8560f0f20a5ae36e8446f7559",
+                 patchedSHA256: "23b935adac27e66907560fb79b2dd2366f17acf4c62afa437640a24b3f212749"),
     ]
 
     /// winecx 4.8.3 (Wine 11.19), which Tannin up to 0.7 installed. Kept so that such an install goes on working

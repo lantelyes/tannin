@@ -80,7 +80,13 @@ public struct NtdllRecipe: Sendable {
         return Data(patched)
     }
 
-    public static let all: [NtdllRecipe] = [
+    public static let all: [NtdllRecipe] = original + zip(NtdllPatch.pins1117, NtdllPatch.pins1117Current).compactMap { old, new in
+        guard let previous = original.first(where: { $0.cleanSHA256 == old.cleanSHA256 && $0.arch == new.arch }) else { return nil }
+        return NtdllRecipe(arch: new.arch, cleanSHA256: new.cleanSHA256, patchedSHA256: new.patchedSHA256,
+                           size: previous.size, grownSize: previous.grownSize, runs: previous.runs)
+    }
+
+    private static let original: [NtdllRecipe] = [
         // winecx-gptk 4.8.11 (Wine 11.19), detour2-winecx-4.8.11.bin
         NtdllRecipe(
             arch: "x86_64",

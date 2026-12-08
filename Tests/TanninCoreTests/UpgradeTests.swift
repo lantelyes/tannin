@@ -87,6 +87,23 @@ private struct Home {
         #expect(NtdllPatch(paths: paths, spec: spec).pins == NtdllPatch.pins(for: spec))
     }
 
+    @Test func wine1117MaintenanceOnlyDownloadsForAnOlderInstallation() throws {
+        let home = Home()
+        defer { home.remove() }
+        let upkeep = Upkeep(paths: home.paths, gameIsRunning: { false })
+        #expect(upkeep.steamPlayDownloadBytes() == 0)
+        try home.unpack("4.7.3")
+        try home.build(.wine1117)
+        #expect(EngineSpec.wine1117.versionOnDisk(home.paths) == "4.7.3")
+        #expect(upkeep.steamPlayDownloadBytes() == Pins.engine1117.size)
+        try home.unpack("4.7.4")
+        #expect(upkeep.steamPlayDownloadBytes() == 0)
+        #expect(EngineStore(paths: home.paths).defaultEngine() == .wine1117)
+        for pin in NtdllPatch.pins(for: .wine1117) {
+            #expect(NtdllRecipe.all.contains { $0.cleanSHA256 == pin.cleanSHA256 && $0.patchedSHA256 == pin.patchedSHA256 })
+        }
+    }
+
     @Test func everyReleaseAnInstallCanBeOnHasItsPatch() {
         for spec in EngineSpec.all {
             for version in [spec.version] + spec.earlierVersions {

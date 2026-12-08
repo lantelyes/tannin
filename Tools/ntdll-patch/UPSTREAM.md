@@ -45,6 +45,8 @@ already had did not change.
   "section" placement, which it uses for its own CrossOver builds) and the file grows from 1,141,619 to
   1,146,880 bytes. `make-recipe.py` and `NtdllRecipe` were extended for that (`grownSize`).
 
+The verified 4.7.4 rebuild differs from 4.7.3 only in the PE timestamp and checksum in each architecture. Tannin reuses the 4.7.3 recipe data and checks separate input and output hashes for both builds.
+
 ## Tannin's own addition
 
 `make-recipe.py` is Tannin's (GPL-3.0). It compares a clean ntdll with the copy `apply.py` produced and prints the

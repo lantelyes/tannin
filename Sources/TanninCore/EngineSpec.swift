@@ -44,9 +44,9 @@ public struct EngineSpec: Sendable, Hashable, Identifiable {
     )
 
     public static let wine1117 = EngineSpec(
-        version: "4.7.3", wine: "11.17", pin: Pins.engine1117, build: "tannin-1117",
+        version: "4.7.4", wine: "11.17", pin: Pins.engine1117, build: "tannin-1117",
         toolName: "notproton-tannin-1117", layerSuffix: "-1117", note: "An older version.",
-        earlierVersions: []
+        earlierVersions: ["4.7.3"]
     )
 
     /// Every engine this Tannin knows, newest first.

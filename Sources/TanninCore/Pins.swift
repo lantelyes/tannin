@@ -43,10 +43,10 @@ public enum Pins {
 
     /// CrossOver sources on Wine 11.17, the oldest version on offer.
     public static let engine1117 = Pin(
-        name: "winecx-gptk-4.7.3-Libraries.tar.gz",
-        urls: ["https://github.com/dappermint/winecx-gptk/releases/download/runtime-v4.7.3/Libraries.tar.gz"],
-        sha256: "a4b5d63493f80698cce5cad8e7212d9a51c8292037b00c478f4652636fcfd331",
-        size: 461_131_598
+        name: "winecx-gptk-4.7.4-Libraries.tar.gz",
+        urls: ["https://github.com/dappermint/winecx-gptk/releases/download/runtime-v4.7.4/Libraries.tar.gz"],
+        sha256: "618c18dbcf4835438956024047fa4ab0a55ea0e0760ba59228e1a1ac6e180497",
+        size: 461_979_260
     )
 
     /// The name an engine download is kept under, which is also how an earlier build's download is found again.
