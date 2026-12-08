@@ -241,7 +241,7 @@ struct GameRunsOn: View {
     private var automaticDetail: String {
         switch GraphicsLayer.automaticChoice(is32Bit: is32Bit, toolkitAdded: d3dMetalIsAdded) {
         case let renderer?: "\(renderer.title) for this game"
-        case nil: "Chosen once the game is installed"
+        case nil: game.isInstalled ? "Chosen when the game starts" : "Chosen once the game is installed"
         }
     }
 
@@ -255,6 +255,7 @@ struct GameRunsOn: View {
         }
         let pick: String
         switch (d3dMetalIsAdded, is32Bit) {
+        case (true, nil) where game.isInstalled: return ranSentence
         case (true, nil): pick = "Chosen automatically once the game is installed."
         case (true, false?): pick = "D3DMetal for this 64-bit game."
         case (_, true?): pick = "DXMT for this 32-bit game."

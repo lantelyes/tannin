@@ -42,14 +42,13 @@ struct GamePage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            GameHero(game: game)
+            if readiness == nil { GameHero(game: game) }
             header
             settings
         }
         .navigationTitle(game.name)
         .toolbar(removing: .title)
-        // The artwork runs under the toolbar, so the toolbar draws nothing of its own behind its buttons.
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .toolbarBackgroundVisibility(readiness == nil ? .hidden : .automatic, for: .windowToolbar)
         .toolbar { toolbar }
         .onChange(of: draft.layer) {
             // Settings that belong to the renderer just left would do nothing, so they are not carried over.
@@ -95,14 +94,41 @@ struct GamePage: View {
 
     // MARK: Under the artwork
 
+    private var readiness: ProfileReadiness? { model.profileReadiness[game.appID] }
+
+    private func showsCard(_ state: ProfileReadiness) -> Bool {
+        if model.profileSetupID == game.appID { return true }
+        if case .blocked = state, model.problem != nil { return false } // Shared upkeep already has its own notice.
+        return state.needsSetup
+    }
+
+    private func summary(_ state: ProfileReadiness) -> String {
+        if isRunning { return "Running" }
+        if model.problem != nil { return "Can’t start right now" }
+        if model.profileSetupID == game.appID { return "Installed" }
+        switch state {
+        case .ready: return "Ready to play · Optimized"
+        case .off: return "Default profile"
+        default: return "Installed"
+        }
+    }
+
     private var header: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                GameStatusLine(game: game)
-                Spacer(minLength: 12)
-                if let readiness = model.profileReadiness[game.appID] {
-                    GameProfileControl(id: game.appID, readiness: readiness)
+                if let readiness {
+                    GameThumbnail(url: game.art.cover ?? game.art.thumbnail, size: CGSize(width: 40, height: 46))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(game.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        Text(summary(readiness)).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 12)
+                    if !readiness.needsSetup && model.profileSetupID != game.appID {
+                        playButton.buttonStyle(.borderedProminent)
+                    }
                 } else {
+                    GameStatusLine(game: game)
+                    Spacer(minLength: 12)
                     HStack(spacing: 6) {
                         Text("Profile").foregroundStyle(.secondary)
                         Text("Default")
@@ -191,6 +217,9 @@ struct GamePage: View {
 
     private var settings: some View {
         Form {
+            if let readiness, showsCard(readiness) {
+                Section { GameProfileSetupCard(id: game.appID, readiness: readiness) }
+            }
             GameRunsOn(game: game, draft: $draft, requestMove: requestMove)
             GameRendererSettings(draft: $draft, renderer: effectiveLayer)
             Section {
@@ -272,26 +301,38 @@ struct GamePage: View {
 
     // MARK: Toolbar
 
+    private var playButton: some View {
+        Button("Play", systemImage: "play.fill") { model.play(game) }
+            .labelStyle(.titleAndIcon)
+            .disabled(!model.canPlay(game))
+            .help(model.canPlay(game) ? "Start this game in Steam" : "This game can’t be started right now")
+    }
+
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         // With no title in the toolbar, this keeps the buttons at the trailing edge.
         ToolbarSpacer(.flexible)
-        ToolbarItem(placement: .primaryAction) {
-            if game.isInstalled {
-                Button("Play", systemImage: "play.fill") { model.play(game) }
-                    .labelStyle(.titleAndIcon)
-                    .buttonStyle(.glassProminent)
-                    .disabled(!model.canPlay(game))
-                    .help(model.canPlay(game) ? "Start this game in Steam" : "This game can’t be started right now")
-            } else {
-                Button("Install in Steam", systemImage: "arrow.down.circle") { model.install(game) }
-                    .labelStyle(.titleAndIcon)
-                    .buttonStyle(.glassProminent)
-                    .disabled(model.problem != nil)
-                    .help("Open Steam’s install window for this game")
+        if readiness == nil {
+            ToolbarItem(placement: .primaryAction) {
+                if game.isInstalled {
+                    playButton.buttonStyle(.glassProminent)
+                } else {
+                    Button("Install in Steam", systemImage: "arrow.down.circle") { model.install(game) }
+                        .labelStyle(.titleAndIcon)
+                        .buttonStyle(.glassProminent)
+                        .disabled(model.problem != nil)
+                        .help("Open Steam’s install window for this game")
+                }
             }
         }
         ToolbarItem(placement: .primaryAction) {
             Menu("More", systemImage: "ellipsis") {
+                if let readiness {
+                    Button(readiness == .off ? "Use Game Profile" : "Use Default") {
+                        model.chooseProfile(readiness == .off, for: game.appID)
+                    }
+                    .disabled(model.isBusy || readiness == .recover || readiness == .reopen)
+                    Divider()
+                }
                 Button("Show in Steam") { model.showInSteam(game) }
                 if let folder = game.installFolder {
                     Button("Show Game Files in Finder") {

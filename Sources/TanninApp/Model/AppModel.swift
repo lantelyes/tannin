@@ -42,7 +42,8 @@ final class AppModel {
     private(set) var profileSetupID: String?
     private(set) var profileStage: ProfileSetupStage?
     private(set) var profileDownload: DownloadProgress?
-    private(set) var profileRetry: Set<String> = []
+    enum ProfileIssue { case download, setup }
+    private(set) var profileIssues: [String: ProfileIssue] = [:]
     /// The copy of each game's Windows environment, where one has been made.
     private(set) var environmentCopies: [String: EnvironmentCopy.Info] = [:]
     /// Games moved to another Wine version since the app opened, for the notice on their page.
@@ -162,10 +163,7 @@ final class AppModel {
 
     func canPlay(_ game: LibraryGame) -> Bool {
         guard game.install == .installed, status != nil, problem == nil, profileSetupID != game.appID else { return false }
-        switch profileReadiness[game.appID] {
-        case nil, .ready, .off: return true
-        default: return false
-        }
+        return profileReadiness[game.appID]?.needsSetup != true
     }
 
     // MARK: Reading
@@ -315,7 +313,7 @@ final class AppModel {
         profileSetupID = fixture.profileSetupID
         profileStage = fixture.profileStage
         profileDownload = fixture.profileDownload
-        profileRetry = fixture.profileRetry
+        profileIssues = fixture.profileIssues
         environmentCopies = fixture.environmentCopies
         recentlyMoved = fixture.recentlyMoved
         fixedWindows = fixture.fixedWindows
@@ -344,7 +342,7 @@ final class AppModel {
         profileReadiness = [:]
         profileSetupID = nil
         profileStage = nil
-        profileRetry = []
+        profileIssues = [:]
         profileDownload = nil
         engineProgress = nil
         recentlyMoved = []
@@ -394,7 +392,7 @@ final class AppModel {
             let store = GameProfileStore(paths: paths)
             try store.setEnabled(enabled, for: id)
             profileReadiness[id] = ProfileSetup(store: store).inspect([id])[id]
-            profileRetry.remove(id)
+            profileIssues[id] = nil
         }
         catch { fail(error, title: "Couldn’t save the profile choice") }
     }
@@ -402,17 +400,17 @@ final class AppModel {
     func profileSubtitle(_ id: String) -> String? {
         if profileSetupID == id {
             switch profileStage {
-            case .installing: return profileDownload?.isVerifying == true ? "Verifying download" : "Installing Wine"
+            case .installing:
+                guard let progress = profileDownload else { return "Installing Wine" }
+                return progress.isVerifying ? "Verifying download" : "Downloading Wine"
             case .waitingForGame: return "Waiting for game to quit"
+            case .applying: return "Applying game profile"
             case .openingSteam: return "Opening Steam"
             default: return "Setting up"
             }
         }
-        if profileRetry.contains(id) { return "Setup paused" }
-        switch profileReadiness[id] {
-        case nil, .ready, .off: return nil
-        default: return "Needs setup"
-        }
+        guard profileReadiness[id]?.needsSetup == true else { return nil }
+        return profileIssues[id] == nil ? "Needs setup" : "Setup paused"
     }
 
     func setUpProfile(_ id: String) async {
@@ -420,7 +418,7 @@ final class AppModel {
         let paths = paths
         profileSetupID = id
         activity = "Setting up the game profile"
-        profileRetry.remove(id)
+        profileIssues[id] = nil
         let token = Cancellation()
         cancellation = token
         let context = WorkContext(quiet: true, progress: { [weak self] progress in
@@ -440,8 +438,12 @@ final class AppModel {
                 try ProfileSetup(store: GameProfileStore(paths: paths)).run(id, context: context, stage: report)
             }.value
         } catch {
-            profileRetry.insert(id)
-            fail(error, title: "Game setup didn’t finish")
+            if error is DownloadError || (error is Cancelled && profileDownload != nil) {
+                profileIssues[id] = .download
+            } else {
+                profileIssues[id] = .setup
+                if !(error is Cancelled) { fail(error, title: "Game setup didn’t finish") }
+            }
         }
         await refresh()
         cancellation = nil

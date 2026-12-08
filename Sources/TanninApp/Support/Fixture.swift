@@ -25,7 +25,7 @@ struct Fixture {
     var profileSetupID: String?
     var profileStage: ProfileSetupStage?
     var profileDownload: DownloadProgress?
-    var profileRetry: Set<String> = []
+    var profileIssues: [String: AppModel.ProfileIssue] = [:]
     var upkeep: [Upkeep.Item] = []
     var upkeepProgress: UpkeepProgress?
     var upkeepDownload: DownloadProgress?
@@ -60,7 +60,7 @@ struct Fixture {
             ("profile-setup-ready", profileSetupFixture(.ready)),
             ("profile-setup-off", profileSetupFixture(.off)),
             ("profile-setup-retry", profileSetupFixture(.install(.wine1123, bytes: 296_000_000), retry: true)),
-            ("game-profile-rdr2", Fixture(status: ready, library: Library(installed: [rdr2], notInstalled: []), selection: .game(rdr2.appID))),
+            ("game-profile-rdr2", profileSetupFixture(.ready)),
             ("game-profile-default", Fixture(status: ready, library: library, selection: .game(lego.appID))),
             ("game-never-run", Fixture(status: ready, library: library, selection: .game(lego.appID))),
             ("game-32-bit", thirtyTwoBit(ran: .dxmt)),
@@ -370,7 +370,7 @@ struct Fixture {
                 fixture.profileDownload = DownloadProgress(name: "Wine", received: 182_000_000, total: 478_481_396, isVerifying: false)
             }
         }
-        if retry { fixture.profileRetry.insert(id) }
+        if retry { fixture.profileIssues[id] = .download }
         return fixture
     }
 

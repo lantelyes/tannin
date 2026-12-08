@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// A game's cover, cropped to a small rounded square for the sidebar.
+/// A game's cover, cropped to its place in the sidebar or the game header.
 struct GameThumbnail: View {
     let url: URL?
+    var size = CGSize(width: 20, height: 20)
     @State private var image: CGImage?
 
     var body: some View {
@@ -18,7 +19,7 @@ struct GameThumbnail: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: 20, height: 20)
+        .frame(width: size.width, height: size.height)
         .clipShape(.rect(cornerRadius: 5))
         .accessibilityHidden(true)
         .task(id: url) {
