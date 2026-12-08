@@ -3,7 +3,7 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
-## 0.9.1 (not released yet)
+## 0.9.1 (December 8, 2026)
 
 - If Red Dead Redemption 2 needs Wine 11.23, open its page in Tannin and click Install Wine.
   Tannin sets it up for that game. Your other games keep their Wine settings.
