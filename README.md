@@ -26,9 +26,11 @@
   like Mac games. There's no second copy of Steam to sign in to.
 - The Tannin app handles setup and gives each game a page where you choose its Wine version,
   renderer, and graphics settings.
-- A game with a bundled compatibility profile starts on **Optimized**. Choose **Default** on its
-  game page to turn the fixes off. Games without a profile use **Default**. Profiles run when you
-  press Play in Steam and respect your renderer choice. [How to add a profile](docs/game-profiles.md)
+- If an installed game needs a different Wine version for its profile, open its page and click
+  **Install Wine**. Tannin sets it up for that game. When it’s ready, the page shows **Optimized**.
+  Choose **Use Default** in the **More** menu to turn off its fixes. Games without a profile use
+  **Default**. Profiles run when you press Play in Steam and respect your renderer choice.
+  [How to add a profile](docs/game-profiles.md)
 - Games can run on Apple's D3DMetal, DXMT, or DXVK. Tannin picks one automatically, and you can
   change it per game.
 - Everything Tannin uses is free: a Wine build from CodeWeavers' published source, the open-source

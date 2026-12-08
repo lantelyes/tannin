@@ -3,6 +3,12 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
+## 0.9.1 (not released yet)
+
+- If Red Dead Redemption 2 needs Wine 11.23, open its page in Tannin and click Install Wine.
+  Tannin sets it up for that game. Your other games keep their Wine settings.
+- The sidebar shows which games need setup. Once a game is ready, you can play it from Tannin or Steam.
+
 ## 0.9.0 (December 6, 2026)
 
 - Each game page now shows Profile. Games with a bundled recipe start on Optimized. Choose
