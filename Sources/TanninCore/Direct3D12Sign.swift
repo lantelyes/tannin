@@ -9,7 +9,8 @@ extension GameLogSigns {
     /// tries Direct3D 12 first and then settles for 11, as LEGO Builder's Journey does, leaves the first line
     /// and then DXMT's own start-up lines, and is not counted: it runs.
     public static func neededDirect3D12(wineLog: String) -> Bool {
-        wineLog.contains(direct3D12Asked) && LayerUsage.reading(wineLog: wineLog, d3dMetalPossible: false) == nil
+        wineLog.contains(direct3D12Asked) && !wineLog.contains("info:  DXVK: v")
+            && LayerUsage.reading(wineLog: wineLog, d3dMetalPossible: false) == nil
     }
 
     public static func neededDirect3D12(appID: String, paths: Paths = .live) -> Bool {

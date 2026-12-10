@@ -2,11 +2,11 @@ import Foundation
 
 /// The work still needed for an installed game's enabled profile.
 public enum ProfileReadiness: Equatable, Sendable {
-    case off, ready, install(EngineSpec, bytes: Int64), use(EngineSpec), apply, recover, reopen, blocked(String)
+    case off, ready, install(EngineSpec, bytes: Int64), use(EngineSpec), apply, update, recover, reopen, blocked(String)
 }
 
 public enum ProfileSetupStage: Equatable, Sendable {
-    case installing, waitingForGame, applying, openingSteam
+    case installing, waitingForGame, applying, updating, openingSteam
 }
 
 public struct ProfileSetup: Sendable {
@@ -17,25 +17,27 @@ public struct ProfileSetup: Sendable {
 
     private func journal(_ id: String) -> URL { store.root.appending(path: "setup/\(id).json") }
 
-    /// Inspect the library once. Games that share an engine share the runner and payload checks.
+    /// Inspect the library once. Games using the same Wine version share the runner and helper checks.
     public func inspect(_ ids: [String]) -> [String: ProfileReadiness] {
         let engines = EngineStore(paths: paths)
         let config = SteamConfig(paths: paths)
         let mapped = config.compatTools()
         let fallback = engines.defaultEngine()
         var validRunners: [EngineSpec: Bool] = [:]
-        var validPayload: [EngineSpec: Bool] = [:]
+        var validDrivers: [EngineSpec: Bool] = [:]
         var result: [String: ProfileReadiness] = [:]
         for id in ids where store.hasProfile(id) {
             do {
+                guard store.isEnabled(id) else { result[id] = .off; continue }
                 let url = journal(id)
                 if FileManager.default.fileExists(atPath: url.path) {
                     let checkpoint = try load(url)
-                    result[id] = checkpoint.finished && checkpoint.restart ? .reopen : .recover
+                    if checkpoint.finished && checkpoint.restart { result[id] = .reopen }
+                    else { result[id] = checkpoint.updatingProfile == true ? .update : .recover }
                     continue
                 }
-                guard store.isEnabled(id) else { result[id] = .off; continue }
-                let profile = try store.effectiveCatalog(id).load(id)
+                let catalog = try store.effectiveCatalog(id)
+                let profile = try catalog.load(id)
                 guard let required = EngineSpec.all.first(where: { $0.build == profile.game.engine }) else {
                     throw ProfileError("This profile requires an unsupported Wine version.")
                 }
@@ -65,11 +67,10 @@ public struct ProfileSetup: Sendable {
                 } else if mapped[id] != tool.name {
                     result[id] = .apply
                 } else {
-                    if validPayload[required] == nil {
-                        let bundled = try store.catalog.appIDs()
-                        validPayload[required] = tool.payloadIsCurrent(ids: bundled)
-                    }
-                    result[id] = validPayload[required] == true ? .ready : .apply
+                    if validDrivers[required] == nil { validDrivers[required] = tool.installedDriverIsUsable }
+                    result[id] = validDrivers[required] == true
+                        ? try tool.installedProfileState(profile, usesBundledRecipe: catalog.root == store.catalog.root)
+                        : .apply
                 }
             } catch { result[id] = .blocked(String(describing: error)) }
         }
@@ -86,6 +87,7 @@ public struct ProfileSetup: Sendable {
         var backupID = UUID()
         var backedUp = false
         var finished = false
+        var updatingProfile: Bool?
     }
 
     private func load(_ url: URL) throws -> Checkpoint {
@@ -169,11 +171,11 @@ public struct ProfileSetup: Sendable {
         }
         try context.cancellation?.check()
         try waitForGames()
-        stage(.applying)
+        stage(state == .update ? .updating : .applying)
         let wasOpen = steam.isRunning()
         let restart = wasOpen || previous?.restart == true
         let config = SteamConfig(paths: paths)
-        var checkpoint = previous ?? Checkpoint(restart: restart)
+        var checkpoint = previous ?? Checkpoint(restart: restart, updatingProfile: state == .update)
         checkpoint.restart = restart
         try ProfileAuthoring.write(checkpoint, to: file)
         previous = checkpoint
@@ -181,12 +183,16 @@ public struct ProfileSetup: Sendable {
             if wasOpen { try SteamAddon(paths: paths).stopSteam() }
             guard !steam.isRunning(), !WindowsGames.anyRunning(paths: paths) else { throw UpkeepError.gameRunning }
             let mapping = config.compatTool(appID: id)
+            if checkpoint.updatingProfile == true && (mapping != tool.name || engines.engine(for: id) != required || !store.isEnabled(id)) {
+                try fm.removeItem(at: file)
+                throw ProfileError("The game’s settings changed. Check its profile and try again.")
+            }
             if let selected = tool.underlyingTool(mapping, for: id), EngineSpec.named(tool: selected) == nil {
                 throw ProfileError("This game uses a different Steam compatibility tool.")
             }
             if checkpoint.captured {
                 try restore(checkpoint, id: id, tool: tool, config: config)
-            } else {
+            } else if checkpoint.updatingProfile != true {
                 try capture(&checkpoint, id: id, tool: tool, config: config)
             }
             try ProfileAuthoring.write(checkpoint, to: file)
@@ -202,11 +208,14 @@ public struct ProfileSetup: Sendable {
                 previous = checkpoint
             }
             try tool.install(ids: [id], updateMappings: false)
-            // Keep a compatible follow-default choice on a registration-only repair.
-            let pin = from == required ? engines.pin(appID: id) : required
-            try GameMove(paths: paths).move(appID: id, to: pin, now: Date(), backupMade: true)
+            if from != required || config.compatTool(appID: id) != tool.name {
+                let pin = from == required ? engines.pin(appID: id) : required
+                try GameMove(paths: paths).move(appID: id, to: pin, now: Date(), backupMade: true)
+            }
             guard config.compatTool(appID: id) == tool.name, engines.engine(for: id) == required,
-                  tool.payloadIsCurrent(ids: [id]) else { throw ProfileError("Steam’s game profile could not be verified.") }
+                  tool.payloadIsCurrent(ids: [id]),
+                  try tool.installedProfileState(profile, usesBundledRecipe: store.effectiveCatalog(id).root == store.catalog.root) == .ready
+            else { throw ProfileError("Steam’s game profile could not be verified.") }
             checkpoint.finished = true
             try ProfileAuthoring.write(checkpoint, to: file)
         } catch {

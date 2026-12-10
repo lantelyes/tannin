@@ -103,7 +103,66 @@ public struct GameSettings: Sendable, Equatable {
     }
 
     private static func words(_ launchOptions: String) -> [String] {
-        launchOptions.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+        var words: [String] = []
+        var word = "", quote: Character?
+        var escaped = false
+        for ch in launchOptions {
+            if escaped {
+                word.append(ch)
+                escaped = false
+            } else if ch == "\\" && quote != "'" {
+                word.append(ch)
+                escaped = true
+            } else if ch == quote {
+                word.append(ch)
+                quote = nil
+            } else if quote == nil && (ch == "\"" || ch == "'") {
+                word.append(ch)
+                quote = ch
+            } else if ch.isWhitespace && quote == nil {
+                if !word.isEmpty { words.append(word); word = "" }
+            } else {
+                word.append(ch)
+            }
+        }
+        if !word.isEmpty { words.append(word) }
+        return words
+    }
+
+    /// Restore only launch options written by the local DXVK 3 preview.
+    static func restoringPreviewOptions(_ original: String, engine: EngineSpec) -> String {
+        let settings = GameSettings(parsing: original)
+        guard settings.layer == .dxvk else { return original }
+        var prior: GraphicsLayer?
+        var changed = false
+        var clean: [String] = []
+        for word in words(original) {
+            if word == "TANNIN_DXVK_FALLBACK=dxmt" || word == "TANNIN_DXVK_FALLBACK=automatic" {
+                prior = word.hasSuffix("=dxmt") ? .dxmt : .automatic
+                changed = true
+                continue
+            }
+            if let cap = settings.frameCap, word.hasPrefix("DXVK_CONFIG=") {
+                let clause = "dxvk.maxFrameRate=\(cap)"
+                if word == "DXVK_CONFIG=\"\(clause)\"" {
+                    changed = true
+                    continue
+                }
+                let suffix = "\";\(clause)\""
+                if word.hasSuffix(suffix) {
+                    changed = true
+                    clean.append(String(word.dropLast(suffix.count)))
+                    continue
+                }
+            }
+            clean.append(word)
+        }
+        guard changed else { return original }
+        let restored = clean.joined(separator: " ")
+        guard let prior else { return restored }
+        var result = settings
+        result.layer = prior
+        return result.launchOptions(merging: restored, engine: engine)
     }
 
     private static func clauses(_ config: String) -> [(key: String, value: String)] {

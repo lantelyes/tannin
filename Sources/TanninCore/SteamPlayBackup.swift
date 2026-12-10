@@ -16,6 +16,12 @@ struct SteamPlayBackup {
             "kit-payload": kit.folder(of: Pins.notProtonVersion),
             "install-record": paths.installRecord,
         ]
+        if engines.contains(.wine1123) {
+            let config = SteamConfig(paths: paths)
+            // Earlier trial journals used this key for the active Steam account.
+            if let active = try? config.localConfig() { result["local-config"] = active }
+            for (id, file) in config.accountConfigs { result["account-" + id] = file }
+        }
         for name in NotProtonKit.stagedItems + ["tools", "variants", "plugins"] {
             result["shared-" + name] = paths.notproton.appending(path: name)
         }

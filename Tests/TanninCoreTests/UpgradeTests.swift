@@ -242,6 +242,12 @@ private struct Home {
         checkpoint.restart = false
         try ProfileAuthoring.write(checkpoint, to: file)
         #expect(setup.inspect([id])[id] == .recover)
+        checkpoint.updatingProfile = true
+        checkpoint.finished = false
+        try ProfileAuthoring.write(checkpoint, to: file)
+        #expect(setup.inspect([id])[id] == .update)
+        try setup.store.setEnabled(false, for: id)
+        #expect(setup.inspect([id])[id] == .off)
     }
 
     @Test func recoveryRestoresExactGameSettingsAndLeavesOtherGamesAlone() throws {

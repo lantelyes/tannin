@@ -58,6 +58,8 @@ struct GameProfileSetupCard: View {
             action("This game needs \(spec.title)", detail: caption(pin.map { "Switches from \($0.title)" }), button: "Use \(spec.title)")
         case .apply:
             action("The game profile needs to be applied", detail: restart, button: "Apply Profile")
+        case .update:
+            action("Profile update available", detail: restart, button: "Update Profile")
         case .recover:
             action("Game setup was interrupted", detail: restart, button: "Resume Setup")
         case .reopen:

@@ -74,7 +74,8 @@ public struct SteamInstall: Sendable {
     }
 
     public func isRunning() -> Bool {
-        (try? Shell.run("/usr/bin/pgrep", ["-x", "steam_osx"]))?.ok ?? false
+        guard SteamAddon(paths: paths).isTheRealSteam else { return false }
+        return (try? Shell.run("/usr/bin/pgrep", ["-x", "steam_osx"]))?.ok ?? false
     }
 
     /// Every Steam library folder, including the default one.

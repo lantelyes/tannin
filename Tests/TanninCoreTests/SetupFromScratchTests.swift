@@ -192,7 +192,8 @@ import Testing
         #expect(upkeep.steamPlayDownloadBytes() == Pins.notProton.size) // the engine was borrowed, the bridge is fetched
 
         // A step that fails late: a file sits where the new patched ntdll has to go, so the runner cannot be built.
-        try Data().write(to: NtdllPatch.folder(paths: paths, version: spec.version))
+        let blockedFolder = NtdllPatch.folder(paths: paths, version: spec.version)
+        try Data().write(to: blockedFolder)
         #expect(throws: (any Error).self) { try upkeep.run(.steamPlay, context) }
         #expect(spec.versionOnDisk(paths) == earlierEngine)
         #expect(kit.stagedVersion == earlierKit)
@@ -206,7 +207,9 @@ import Testing
         #expect(try String(contentsOf: runner.toolsFile, encoding: .utf8) == toolsBefore)
         #expect(upkeep.plan() == [.steamPlay])
 
-        // For real.
+        // Recovery puts the original obstruction back. Remove the injected fault before retrying.
+        #expect(try Data(contentsOf: blockedFolder).isEmpty)
+        try fm.removeItem(at: blockedFolder)
         try upkeep.run(.steamPlay, context)
         #expect(spec.versionOnDisk(paths) == spec.version)
         #expect(kit.stagedVersion == Pins.notProtonVersion)

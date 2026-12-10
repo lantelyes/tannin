@@ -73,15 +73,66 @@ public struct ProfileSteamTool: Sendable {
     return !payloadIsCurrent(ids: ids)
   }
 
+  private func driverFilesAreUsable(helperDigest: String) -> Bool {
+    let fm = FileManager.default
+    return ["run", "profile-driver", "tannin"].allSatisfy {
+      fm.isExecutableFile(atPath: directory.appending(path: $0).path)
+    } && (try? Hashing.sha256(of: directory.appending(path: "tannin"))) == helperDigest
+      && ["toolmanifest.vdf", "compatibilitytool.vdf", "build", "flavor"].allSatisfy {
+        fm.fileExists(atPath: directory.appending(path: $0).path)
+      }
+  }
+
+  /// A valid installed helper can keep launching games while shared maintenance is pending.
+  var installedDriverIsUsable: Bool {
+    let marker = directory.appending(path: "tannin-profile-version")
+    guard let stamp = try? String(contentsOf: marker, encoding: .utf8) else { return false }
+    let hashes = stamp.split(separator: "\n")
+    // 0.9.0 and 0.9.1 recorded the helper first. Newer tools record the bridge digest first.
+    guard let first = hashes.first else { return false }
+    let helper = String(first) == Self.stockDigest ? hashes.dropFirst().first : first
+    guard let helper else { return false }
+    return driverFilesAreUsable(helperDigest: String(helper))
+  }
+
+  /// Compare only what this game will load. Shared upkeep still checks the whole catalog.
+  func installedProfileState(_ profile: ResolvedGameProfile, usesBundledRecipe: Bool) throws -> ProfileReadiness {
+    let staged = ProfileCatalog(root: directory.appending(path: "Profiles"))
+    if usesBundledRecipe {
+      guard let installed = try? staged.load(profile.game.id) else { return .apply }
+      if profile.fingerprint != installed.fingerprint { return .update }
+    }
+    let names = Set(profile.fixes.compactMap { fix -> String? in
+      if case .variant(let name, _) = fix.operation { return name }
+      return nil
+    })
+    let fm = FileManager.default
+    for name in names {
+      let relative = "components/\(name)/component.json"
+      let source = store.catalog.root.appending(path: relative)
+      // Recipes may also select a variant supplied by Wine rather than a bundled component.
+      guard fm.fileExists(atPath: source.path) else { continue }
+      let component = try JSONDecoder().decode(Component.self, from: Data(contentsOf: source))
+      guard component.name == name, component.engine == spec.build, component.file == "libMoltenVK.dylib" else {
+        throw ProfileError("Invalid profile driver \(name).")
+      }
+      let previous = try? JSONDecoder().decode(Component.self, from: Data(contentsOf: staged.root.appending(path: relative)))
+      if previous != component { return .update }
+      let tree = store.root.appending(path: "components/\(component.sha256)")
+      let variant = store.paths.notproton.appending(path: "variants/\(name).conf")
+      guard (try? String(contentsOf: variant, encoding: .utf8)) == component.descriptor(tree: tree),
+            (try? Hashing.sha256(of: tree.appending(path: component.file))) == component.sha256
+      else { return .apply }
+    }
+    return .ready
+  }
+
   /// A per-game Wine choice is handled on the game page. Only shared files belong in Steam Play upkeep.
   func payloadIsCurrent(ids: [String]) -> Bool {
     let fm = FileManager.default
     let marker = directory.appending(path: "tannin-profile-version")
     guard (try? String(contentsOf: marker, encoding: .utf8)) == stamp else { return false }
-    guard ["run", "profile-driver", "tannin"].allSatisfy({
-      fm.isExecutableFile(atPath: directory.appending(path: $0).path)
-    }), (try? Hashing.sha256(of: directory.appending(path: "tannin"))) == Self.helperDigest,
-      ["toolmanifest.vdf", "compatibilitytool.vdf", "build", "flavor"].allSatisfy({ fm.fileExists(atPath: directory.appending(path: $0).path) }),
+    guard driverFilesAreUsable(helperDigest: Self.helperDigest),
       let components = try? bundledComponents() else { return false }
     for (_, component) in components where component.engine == spec.build {
       let variant = store.paths.notproton.appending(path: "variants/\(component.name).conf")
@@ -141,11 +192,15 @@ public struct ProfileSteamTool: Sendable {
     }
   }
 
-  private struct Component: Decodable {
+  private struct Component: Decodable, Equatable {
     var engine: String
     var name: String
     var file: String
     var sha256: String
+
+    func descriptor(tree: URL) -> String {
+      "[\(name)]\nlabel = \(name)\nsrc = \(tree.path)\ndst = lib\nbuild = \(engine)\n"
+    }
   }
   private func bundledComponents() throws -> [(URL, Component)] {
     let fm = FileManager.default
@@ -259,10 +314,8 @@ public struct ProfileSteamTool: Sendable {
       if !fm.fileExists(atPath: asset.path) || (try? Hashing.sha256(of: asset)) != c.sha256 {
         try Data(contentsOf: item.appending(path: c.file)).write(to: asset, options: .atomic)
       }
-      let descriptor =
-        "[\(c.name)]\nlabel = \(c.name)\nsrc = \(tree.path)\ndst = lib\nbuild = \(spec.build)\n"
       try ProfileAuthoring.write(
-        Data(descriptor.utf8),
+        Data(c.descriptor(tree: tree).utf8),
         to: store.paths.notproton.appending(path: "variants/\(c.name).conf"))
     }
     if fm.fileExists(atPath: directory.path) {

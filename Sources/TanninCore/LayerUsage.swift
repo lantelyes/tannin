@@ -22,7 +22,23 @@ public enum LayerUsage: String, Sendable, Equatable {
 
     /// Reads it from the text of a game's Wine log. `d3dMetalPossible` says whether D3DMetal could have been
     /// what answered: a 64-bit game on a runner that has it.
-    public static func reading(wineLog: String, d3dMetalPossible: Bool) -> LayerUsage? {
+    public static func reading(wineLog: String, d3dMetalPossible: Bool, launchedExecutable: String? = nil) -> LayerUsage? {
+        // A launcher and its browser share the game's Wine log. DXVK names its client
+        // before printing its version. Count only a banner belonging to the launched program.
+        let clientPrefix = "info:  Game: "
+        if wineLog.contains(clientPrefix) {
+            var matchesGame = false
+            for line in wineLog.split(whereSeparator: \.isNewline) {
+                if line.hasPrefix(clientPrefix) {
+                    let client = line.dropFirst(clientPrefix.count).trimmingCharacters(in: .whitespaces)
+                    matchesGame = launchedExecutable.map { client.caseInsensitiveCompare($0) == .orderedSame } ?? false
+                } else if matchesGame, line.hasPrefix("info:  DXVK: v") {
+                    return .dxvk
+                }
+            }
+            // Other unqualified renderer messages in a mixed-process log are ambiguous too.
+            return nil
+        }
         if wineLog.contains("info:  DXVK: v") { return .dxvk }
         // DXMT's own start-up lines. DXVK's carry a function name in front, so they do not match.
         if wineLog.contains("\ninfo:  Using feature level D3D_FEATURE_LEVEL") || wineLog.contains("\ninfo:  Maximum supported feature level:") {
@@ -49,21 +65,30 @@ public enum LayerUsage: String, Sendable, Equatable {
         defer { try? handle.close() }
         // The layers announce themselves when the game starts, so the start of the log is enough.
         guard let data = try? handle.read(upToCount: 2_000_000), let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return nil }
-        let onBaseRunner = !lastSessionUsedVariant(appID: appID, paths: paths)
+        let session = lastSession(appID: appID, paths: paths)
+        let onBaseRunner = !session.contains("runner: variant asked for")
         let store = EngineStore(paths: paths)
         let engine = store.engine(for: appID) ?? store.main()
         let possible = is32Bit == false && onBaseRunner && D3DMetalLink(paths: paths, spec: engine).linkedVersion() != nil
-        return reading(wineLog: text, d3dMetalPossible: possible)
+        return reading(wineLog: text, d3dMetalPossible: possible, launchedExecutable: launchedExecutable(in: session))
     }
 
-    /// Whether the game's last start asked the launch script for one of the per-layer copies of the runner.
-    static func lastSessionUsedVariant(appID: String, paths: Paths) -> Bool {
+    /// The bridge records the launched Windows path before any of its command-line arguments.
+    static func launchedExecutable(in session: String) -> String? {
+        let marker = "=== launching ("
+        guard let launch = session.split(whereSeparator: \.isNewline).last(where: { $0.hasPrefix(marker) }),
+              let program = launch.range(of: #"(?i)\.exe(?=\s|$)"#, options: .regularExpression)
+        else { return nil }
+        return launch[..<program.upperBound].split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init)
+    }
+
+    static func lastSession(appID: String, paths: Paths) -> String {
         guard let steamLibrary = SteamInstall(paths: paths).libraries().first(where: {
             FileManager.default.fileExists(atPath: $0.appending(path: "steamapps/compatdata/\(appID)").path)
-        }) else { return false }
+        }) else { return "" }
         let log = steamLibrary.appending(path: "steamapps/compatdata/\(appID)/notproton-run.log")
-        guard let text = try? String(contentsOf: log, encoding: .utf8) else { return false }
-        let lastSession = text.components(separatedBy: "=== notproton run ").last ?? ""
-        return lastSession.contains("runner: variant asked for")
+        guard let text = try? String(contentsOf: log, encoding: .utf8),
+              let marker = text.range(of: "=== notproton run ", options: .backwards) else { return "" }
+        return String(text[marker.upperBound...])
     }
 }

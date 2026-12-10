@@ -195,7 +195,21 @@ public struct FixedWindow: Sendable {
 public enum GameLogSigns {
     /// True when the game asked Wine for a screen size and was refused, which is what a fixed window is for.
     public static func refusedScreenSize(wineLog: String) -> Bool {
-        wineLog.contains("NtUserChangeDisplaySettings") && wineLog.contains("display settings returned -2")
+        wineLog.split(whereSeparator: \.isNewline).contains {
+            $0.contains("NtUserChangeDisplaySettings") && $0.contains("display settings returned -2")
+        }
+    }
+
+    /// Some games recover from a rejected mode and play normally. Offer the remedy only
+    /// when Steam Play also recorded a failed launch in the same session.
+    static func failedLaunch(_ session: String) -> Bool {
+        session.split(whereSeparator: \.isNewline).contains { line in
+            if line.hasPrefix("=== session health: failed after ") { return true }
+            let prefix = "=== game exited status="
+            guard line.hasPrefix(prefix), let end = line.firstIndex(of: ","),
+                  let status = Int(line[line.index(line.startIndex, offsetBy: prefix.count)..<end]) else { return false }
+            return status != 0
+        }
     }
 
     public static func refusedScreenSize(appID: String, paths: Paths = .live) -> Bool {
@@ -204,6 +218,6 @@ public enum GameLogSigns {
         defer { try? handle.close() }
         guard let data = try? handle.read(upToCount: 2_000_000),
               let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return false }
-        return refusedScreenSize(wineLog: text)
+        return refusedScreenSize(wineLog: text) && failedLaunch(LayerUsage.lastSession(appID: appID, paths: paths))
     }
 }

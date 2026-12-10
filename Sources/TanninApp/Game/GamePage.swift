@@ -181,7 +181,7 @@ struct GamePage: View {
             }
         }
         if game.isInstalled, hasEnvironment, !isRunning, savedWindow == nil, model.refusedScreenSize.contains(game.appID) {
-            NoticeRow(symbol: .warning, text: "This game quit because it needs a screen resolution your Mac doesn’t have. Running it in a fixed window usually helps.") {
+            NoticeRow(symbol: .warning, text: "The game couldn’t use its requested resolution. Try a fixed window.") {
                 Button("Use \(FixedWindow.Size.usual.description)") {
                     Task { await model.useFixedWindow(.usual, appID: game.appID) }
                 }

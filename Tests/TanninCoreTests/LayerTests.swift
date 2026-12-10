@@ -246,6 +246,17 @@ private func dll(_ label: String, builtin: Bool) -> Data {
         #expect(LayerUsage.reading(wineLog: nine + eleven, d3dMetalPossible: false) == nil)
     }
 
+    @Test func aLaunchersDXVKBannerDoesNotIdentifyTheGameRenderer() {
+        let launch = "=== launching (waitforexitandrun): /runner/wine /games/Red Dead Redemption 2/PlayRDR2.exe -arg ==="
+        let executable = LayerUsage.launchedExecutable(in: launch)
+        #expect(executable == "PlayRDR2.exe")
+        let helper = "info:  Game: SocialClubHelper.exe\ninfo:  DXVK: v1.10.3\n"
+        #expect(LayerUsage.reading(wineLog: helper, d3dMetalPossible: true, launchedExecutable: executable) == nil)
+        let game = "info:  Game: JustCause2.exe\ninfo:  DXVK: v3.2.1\n"
+        #expect(LayerUsage.reading(wineLog: helper + game, d3dMetalPossible: false, launchedExecutable: "justcause2.exe") == .dxvk)
+        #expect(LayerUsage.reading(wineLog: helper, d3dMetalPossible: true) == nil)
+    }
+
     @Test func aGameThatNeverRanHasNoAnswer() throws {
         let paths = try makeEngine()
         defer { try? FileManager.default.removeItem(at: paths.home) }
@@ -489,6 +500,7 @@ private func makeEngines(_ specs: [EngineSpec]) throws -> Paths {
         // LEGO Builder's Journey asks the same, then settles for Direct3D 11 on DXMT, and runs.
         #expect(!GameLogSigns.neededDirect3D12(wineLog: asked + "info:  Maximum supported feature level: D3D_FEATURE_LEVEL_11_1\ninfo:  Using feature level D3D_FEATURE_LEVEL_11_1\n"))
         #expect(!GameLogSigns.neededDirect3D12(wineLog: "info:  Using feature level D3D_FEATURE_LEVEL_11_0\n"))
+        #expect(!GameLogSigns.neededDirect3D12(wineLog: asked + "info:  Game: Puzzle.exe\ninfo:  DXVK: v3.2.1\n"))
         #expect(!GameLogSigns.neededDirect3D12(wineLog: ""))
     }
 
@@ -660,6 +672,11 @@ private func makeEngines(_ specs: [EngineSpec]) throws -> Paths {
 
     @Test func knowsAStartThatWasRefusedItsScreenSize() {
         let refused = "012c:err:system:NtUserChangeDisplaySettings Changing L\"\\\\\\\\.\\\\DISPLAY1\" display settings returned -2.\n"
+        #expect(!GameLogSigns.failedLaunch("=== game exited status=0, killing wine prefix ===\n=== session health: healthy after 181s ==="))
+        #expect(!GameLogSigns.failedLaunch("=== launching ==="))
+        #expect(GameLogSigns.failedLaunch("=== game exited status=2, killing wine prefix ==="))
+        #expect(GameLogSigns.failedLaunch("=== session health: failed after 12s ==="))
+        #expect(!GameLogSigns.refusedScreenSize(wineLog: "NtUserChangeDisplaySettings\nother: display settings returned -2"))
         #expect(GameLogSigns.refusedScreenSize(wineLog: "msync: up and running.\n" + refused))
         #expect(!GameLogSigns.refusedScreenSize(wineLog: "msync: up and running.\ninfo:  Using feature level D3D_FEATURE_LEVEL_11_0\n"))
         #expect(!GameLogSigns.refusedScreenSize(appID: "none", paths: Paths(home: FileManager.default.temporaryDirectory.appending(path: "tannin-none"))))

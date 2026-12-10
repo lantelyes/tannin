@@ -3,6 +3,12 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
+## 0.10.0 (release candidate)
+
+- When an installed game profile has an update, choose **Update Profile** on the game page. Tannin remembers each game's Wine selection and profile preference.
+- Steam Play updates the NotProton bridge to 1.3.0. Wine 11.17 users get the 4.7.4 runtime build.
+- Game pages use the launched game's log to identify its renderer and resolution.
+
 ## 0.9.1 (December 8, 2026)
 
 - If Red Dead Redemption 2 needs Wine 11.23, open its page in Tannin and click Install Wine.

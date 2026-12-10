@@ -157,6 +157,14 @@ public struct LayerStore: Sendable {
     var variantsFile: URL { paths.notproton.appending(path: "variants/tannin\(spec.layerSuffix).conf") }
     var pluginsFile: URL { paths.notproton.appending(path: "plugins/tannin\(spec.layerSuffix).conf") }
 
+    var previewVariant: URL { paths.notproton.appending(path: "variants/tannin-vulkan-dxvk-92-1123.conf") }
+
+    var hasPreviewRegistration: Bool {
+        guard spec == .wine1123 else { return false }
+        if FileManager.default.fileExists(atPath: previewVariant.path) { return true }
+        return (try? String(contentsOf: pluginsFile, encoding: .utf8))?.contains("variants = tannin-vulkan-dxvk-92-1123") == true
+    }
+
     private var engine: Engine { Engine(paths: paths, spec: spec) }
     private func engineDXMT(_ arch: String) -> URL { engine.root.appending(path: "DXMT/\(arch == "i386" ? "x32" : "x64")") }
     private func engineWine(_ arch: String) -> URL { engine.wine.appending(path: "lib/wine/\(arch)-windows") }

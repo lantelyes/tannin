@@ -169,6 +169,40 @@ public struct SteamConfig: Sendable {
         return (options, minutes)
     }
 
+    /// A preview could store a fallback for each Steam account using this installation.
+    var accountConfigs: [String: URL] {
+        let root = paths.steamData.appending(path: "userdata")
+        let accounts = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        var files: [String: URL] = [:]
+        for account in accounts where UInt64(account.lastPathComponent) != nil {
+            let file = account.appending(path: "config/localconfig.vdf")
+            if FileManager.default.fileExists(atPath: file.path) { files[account.lastPathComponent] = file }
+        }
+        return files
+    }
+
+    func restorePreviewOptions() throws {
+        let engines = EngineStore(paths: paths)
+        let appsPath = Array(Self.launchOptionsPath("").dropLast(2))
+        for file in accountConfigs.values {
+            let apps = try VDF.load(file).value(at: appsPath)?.pairs ?? []
+            var changes: [(String, String)] = []
+            for app in apps {
+                guard let original = app.value["LaunchOptions"]?.string else { continue }
+                let engine = engines.engine(for: app.key) ?? engines.main()
+                let next = GameSettings.restoringPreviewOptions(original, engine: engine)
+                if next != original { changes.append((app.key, next)) }
+            }
+            guard !changes.isEmpty else { continue }
+            try edit(file) { vdf in
+                for (id, next) in changes {
+                    if next.isEmpty { vdf.remove(at: Self.launchOptionsPath(id)) }
+                    else { vdf.set(.string(next), at: Self.launchOptionsPath(id)) }
+                }
+            }
+        }
+    }
+
     public func setLaunchOptions(appID: String, _ options: String) throws {
         try edit(try localConfig()) { vdf in
             if options.isEmpty {

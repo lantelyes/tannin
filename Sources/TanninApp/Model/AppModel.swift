@@ -405,11 +405,15 @@ final class AppModel {
                 return progress.isVerifying ? "Verifying download" : "Downloading Wine"
             case .waitingForGame: return "Waiting for game to quit"
             case .applying: return "Applying game profile"
+            case .updating: return "Updating profile"
             case .openingSteam: return "Opening Steam"
-            default: return "Setting up"
+            default: return profileReadiness[id] == .update ? "Updating profile" : "Setting up"
             }
         }
         guard profileReadiness[id]?.needsSetup == true else { return nil }
+        if profileReadiness[id] == .update {
+            return profileIssues[id] == nil ? "Update available" : "Update paused"
+        }
         return profileIssues[id] == nil ? "Needs setup" : "Setup paused"
     }
 
@@ -417,7 +421,8 @@ final class AppModel {
         guard !isBusy, !isShowingFixture, library.installed.contains(where: { $0.appID == id }) else { return }
         let paths = paths
         profileSetupID = id
-        activity = "Setting up the game profile"
+        let updating = profileReadiness[id] == .update
+        activity = updating ? "Updating game profile" : "Setting up the game profile"
         profileIssues[id] = nil
         let token = Cancellation()
         cancellation = token
@@ -442,7 +447,7 @@ final class AppModel {
                 profileIssues[id] = .download
             } else {
                 profileIssues[id] = .setup
-                if !(error is Cancelled) { fail(error, title: "Game setup didn’t finish") }
+                if !(error is Cancelled) { fail(error, title: updating ? "Profile update didn’t finish" : "Game setup didn’t finish") }
             }
         }
         await refresh()

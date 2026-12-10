@@ -57,6 +57,7 @@ struct Fixture {
             ("profile-setup-missing", profileSetupFixture(.install(.wine1123, bytes: 478_481_396))),
             ("profile-setup-downloading", profileSetupFixture(.install(.wine1123, bytes: 478_481_396), stage: .installing)),
             ("profile-setup-switching", profileSetupFixture(.use(.wine1123), stage: .applying)),
+            ("profile-update-available", profileSetupFixture(.update)),
             ("profile-setup-ready", profileSetupFixture(.ready)),
             ("profile-setup-off", profileSetupFixture(.off)),
             ("profile-setup-retry", profileSetupFixture(.install(.wine1123, bytes: 296_000_000), retry: true)),
@@ -360,9 +361,10 @@ struct Fixture {
         var fixture = Fixture(status: ready(on: .wine1119), library: Library(installed: [rdr2], notInstalled: []), selection: .game(id))
         fixture.status.steamRunning = true
         fixture.profileReadiness[id] = state
-        fixture.gameEngines[id] = GameEngine(pin: state == .ready ? .wine1123 : nil, runsOn: state == .ready ? .wine1123 : .wine1119)
+        let onProfileEngine = state == .ready || state == .update
+        fixture.gameEngines[id] = GameEngine(pin: onProfileEngine ? .wine1123 : nil, runsOn: onProfileEngine ? .wine1123 : .wine1119)
         fixture.engines = [EngineRow(spec: .wine1119, isInstalled: true, isDefault: true, games: [], size: nil),
-                           EngineRow(spec: .wine1123, isInstalled: state == .ready, isDefault: false, games: [], size: nil)]
+                           EngineRow(spec: .wine1123, isInstalled: onProfileEngine, isDefault: false, games: [], size: nil)]
         if let stage {
             fixture.profileSetupID = id
             fixture.profileStage = stage

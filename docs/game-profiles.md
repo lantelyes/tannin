@@ -67,6 +67,8 @@ TANNIN_NO_UPDATES=1 ./scripts/package.sh
 
 Promotion adds the tested files to the local catalog. Change a shared launcher by creating its next numbered revision and updating the intended games one by one. Increase the game revision when changing an already promoted entry. The next locally packaged app carries those recipes. A repair or update registers the bundled tool while Steam is closed. Test the packaged copy with the draft ended, a fresh prefix and a second Steam launch. Signed release publication is a separate operation.
 
+On an existing Optimized install, open the game page before running Steam Play upkeep. **Update Profile** appears when the installed game recipe, one of its pinned launcher recipes, or a bundled driver it references has changed. Run it once, check that **Play** returns, and verify the existing save and launch options. Also try Steam Play upkeep first on a copy of the older install. If upkeep already installed the new profile, the game page should offer **Play** immediately. A game set to **Default** stays opted out.
+
 ## Restore a test setup
 
 End the draft override. Launch once in Default to undo owned changes in that environment. Existing matching settings and later player edits stay with the player. To retire the compatibility-tool mapping entirely, quit Steam and run `"$cli" profiles restore 1174180`. Restore your saved original prefix and game files if you made separate copies for the test. The rollback command restores the previous Steam tool choice. It does not replace an entire Windows environment.

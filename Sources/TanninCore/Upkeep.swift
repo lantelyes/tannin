@@ -102,6 +102,7 @@ public struct Upkeep: Sendable {
     /// True when the staged bridge, the add-on inside Steam, or an installed engine is an earlier release.
     var steamPlayIsBehind: Bool {
         let kit = NotProtonKit(paths: paths)
+        if LayerStore(paths: paths, spec: .wine1123).hasPreviewRegistration { return true }
         if kit.stagedVersion != nil, kit.isBehind { return true }
         if let addon = SteamAddon(paths: paths).installedVersion(), addon != Pins.notProtonVersion { return true }
         return EngineStore(paths: paths).installed().contains { $0.isBehind(paths) }
@@ -128,10 +129,14 @@ public struct Upkeep: Sendable {
             }
         case .graphicsLayers: try rebuildRunner()
         case .gameProfiles:
-            let wasRunning = SteamInstall(paths: paths).isRunning()
-            try SteamAddon(paths: paths).stopSteam()
-            defer { if wasRunning { try? SteamLauncher(paths: paths).openSteam() } }
-            try ProfileSteamTool.installCatalog(store: GameProfileStore(paths: paths))
+            let profiles = GameProfileStore(paths: paths)
+            try ProfileRuntime.lock(profiles.root.appending(path: "setup.lock")) {
+                guard !gameIsRunning() else { throw UpkeepError.gameRunning }
+                let wasRunning = SteamInstall(paths: paths).isRunning()
+                try SteamAddon(paths: paths).stopSteam()
+                defer { if wasRunning { try? SteamLauncher(paths: paths).openSteam() } }
+                try ProfileSteamTool.installCatalog(store: profiles)
+            }
         }
     }
 
@@ -166,12 +171,18 @@ public struct Upkeep: Sendable {
         for spec in enginesBehind { _ = try downloader.fetch(spec.pin, context) }
         try context.cancellation?.check()
 
-        if steamPlayIsOn { try addon.stopSteam() }
+        let layers = LayerStore(paths: paths, spec: .wine1123)
+        let retiringPreview = layers.hasPreviewRegistration
+        if steamPlayIsOn || retiringPreview { try addon.stopSteam() }
         guard !gameIsRunning() else { throw UpkeepError.gameRunning }
 
         try backup.save(engines: engines, updating: enginesBehind, addonEnabled: steamPlayIsOn)
 
         do {
+            if retiringPreview {
+                try SteamConfig(paths: paths).restorePreviewOptions()
+                if fm.fileExists(atPath: layers.previewVariant.path) { try fm.removeItem(at: layers.previewVariant) }
+            }
             try kit.unpackCurrent(context)
             try kit.stage(version: Pins.notProtonVersion)
             for spec in enginesBehind { try Engine(paths: paths, spec: spec).installCurrent(context) }
