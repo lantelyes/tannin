@@ -1,0 +1,51 @@
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKImage.h
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKImage.h
+@@ -506,6 +506,7 @@
+ 	VkResult acquireAndSignalWhenAvailable(MVKSemaphore* semaphore, MVKFence* fence);
+ 	MVKSwapchainSignaler getPresentationSignaler();
+ 
++	std::mutex _drawableLock;
+ 	id<CAMetalDrawable> _mtlDrawable = nil;
+ 	id<MTLTexture> _mtlTextureHeadless = nil;
+ 	MVKSwapchainImageAvailability _availability;
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKImage.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKImage.mm
+@@ -1617,6 +1617,9 @@
+ 
+ 	if (_mtlTextureHeadless) { return nil; }	// If headless, there is no drawable.
+ 
++	// Multiple recording and submission threads can request the same image concurrently.
++	// Only one may acquire its drawable. All other readers must see the same texture.
++	lock_guard<mutex> lock(_drawableLock);
+ 	if ( !_mtlDrawable ) {
+ 		@autoreleasepool {
+ 			bool hasInvalidFormat = false;
+@@ -1626,7 +1629,10 @@
+ 				_mtlDrawable = [_swapchain->getCAMetalLayer().nextDrawable retain];	// retained
+ 				addPerformanceInterval(getPerformanceStats().queue.retrieveCAMetalDrawable, startTime);
+ 				hasInvalidFormat = _mtlDrawable && !_mtlDrawable.texture.pixelFormat;
+-				if (hasInvalidFormat) { releaseMetalDrawable(); }
++				if (hasInvalidFormat) {
++					[_mtlDrawable release];
++					_mtlDrawable = nil;
++				}
+ 			}
+ 			if (hasInvalidFormat) {
+ 				setConfigurationResult(reportError(VK_ERROR_OUT_OF_DATE_KHR, "CAMetalDrawable with valid format could not be acquired after %d attempts.", attemptCnt));
+@@ -1768,8 +1774,14 @@
+ 
+ // Releases the CAMetalDrawable underlying this image.
+ void MVKPresentableSwapchainImage::releaseMetalDrawable() {
+-    [_mtlDrawable release];
+-	_mtlDrawable = nil;
++	id<CAMetalDrawable> drawable;
++	{
++		lock_guard<mutex> lock(_drawableLock);
++		drawable = _mtlDrawable;
++		_mtlDrawable = nil;
++	}
++	// The last release can invoke presentation callbacks.
++	[drawable release];
+ }
+ 
+ // Signal, untrack, and release any signalers that are tracking.

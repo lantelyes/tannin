@@ -14,7 +14,7 @@ public enum ProfileRuntime {
     return nil
   }
 
-  /// Returns the additions for this process. Caller-owned settings win, including a manual runner variant.
+  /// Caller-owned settings win. A recipe's legacy aliases follow its current variant for this launch only.
   public static func settings(
     _ profile: ResolvedGameProfile, environment: [String: String], arguments: [String],
     install: URL?
@@ -38,8 +38,20 @@ public enum ProfileRuntime {
     var values = [String: String]()
     for fix in profile.fixes where !(explicit && fix.requiresAutomaticRenderer) {
       switch fix.operation {
-      case .variant(let name, _) where environment["NOTPROTON_RUNNER_VARIANT"] == nil:
-        values["NOTPROTON_RUNNER_VARIANT"] = name
+      case .rdr2Video(.screenHeight):
+        if let path = environment["STEAM_COMPAT_DATA_PATH"], !path.isEmpty,
+          environment["NOTPROTON_RETINA"] == nil,
+          let video = try RDR2Video(drive: URL(fileURLWithPath: path).appending(path: "pfx/drive_c")),
+          video.fullscreenHeight(panel: RDR2Video.builtInRetinaPanel) != nil
+        {
+          values["NOTPROTON_RETINA"] = "1"
+          if environment["NOTPROTON_RETINA_DPI"] == nil { values["NOTPROTON_RETINA_DPI"] = "0" }
+        }
+      case .variant(let name, let aliases):
+        let requested = environment["NOTPROTON_RUNNER_VARIANT"] ?? ""
+        if requested.isEmpty || aliases?.contains(requested) == true {
+          values["NOTPROTON_RUNNER_VARIANT"] = name
+        }
       case .environment(let name, let value) where environment[name] == nil: values[name] = value
       default: break
       }
@@ -72,6 +84,34 @@ public enum ProfileRuntime {
   private struct Ledger: Codable {
     var changes: [String: Change] = [:]
     var edited: [String: ProfileOperation] = [:]
+
+    // Older helpers decode every entry in changes and edited, even on Default.
+    // Keep the newer video operations in separate keys in the same atomic write.
+    private enum Keys: CodingKey { case changes, edited, videoChanges, videoEdited }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+      let fields = try decoder.container(keyedBy: Keys.self)
+      changes = try fields.decode([String: Change].self, forKey: .changes)
+      edited = try fields.decode([String: ProfileOperation].self, forKey: .edited)
+      if let video = try fields.decodeIfPresent([String: Change].self, forKey: .videoChanges) {
+        changes.merge(video) { _, new in new }
+      }
+      if let video = try fields.decodeIfPresent([String: ProfileOperation].self, forKey: .videoEdited) {
+        edited.merge(video) { _, new in new }
+      }
+    }
+
+    func encode(to encoder: Encoder) throws {
+      var fields = encoder.container(keyedBy: Keys.self)
+      let videoChanges = changes.filter { $0.value.operation.isRDR2Video }
+      let videoEdited = edited.filter { $0.value.isRDR2Video }
+      try fields.encode(changes.filter { !$0.value.operation.isRDR2Video }, forKey: .changes)
+      try fields.encode(edited.filter { !$0.value.isRDR2Video }, forKey: .edited)
+      if !videoChanges.isEmpty { try fields.encode(videoChanges, forKey: .videoChanges) }
+      if !videoEdited.isEmpty { try fields.encode(videoEdited, forKey: .videoEdited) }
+    }
   }
 
   static func lock<T>(_ file: URL, _ work: () throws -> T) throws -> T {
@@ -91,6 +131,7 @@ public enum ProfileRuntime {
     let wine: String
     let layers: URL
     let environment: [String: String]
+    var panel: CGSize?
 
     func registry(_ args: [String]) throws -> ShellResult {
       try Shell.run(
@@ -99,6 +140,8 @@ public enum ProfileRuntime {
     }
     func current(_ op: ProfileOperation) throws -> Data? {
       switch op {
+      case .rdr2Video(let setting):
+        return try RDR2Video(drive: root)?.current(setting)
       case .argument:
         let file = try contained("commandline.txt", in: root)
         return FileManager.default.fileExists(atPath: file.path) ? try Data(contentsOf: file) : nil
@@ -137,8 +180,14 @@ public enum ProfileRuntime {
       default: throw ProfileError("Unexpected preparation operation.")
       }
     }
-    func desired(_ op: ProfileOperation, current: Data?) throws -> Data {
+    func desired(_ op: ProfileOperation, current: Data?) throws -> Data? {
       switch op {
+      case .rdr2Video(.screenHeight):
+        guard environment["NOTPROTON_RETINA"] == "1",
+          let height = try RDR2Video(drive: root)?.fullscreenHeight(
+            panel: panel ?? RDR2Video.builtInRetinaPanel)
+        else { return nil }
+        return Data(String(height).utf8)
       case .argument(let value):
         guard let text = String(data: current ?? Data(), encoding: .utf8) else {
           throw ProfileError("Cannot read commandline.txt.")
@@ -171,6 +220,11 @@ public enum ProfileRuntime {
         guard result.ok else {
           throw ProfileError("Couldn’t update \(name): \(result.stderr)\(result.stdout)")
         }
+      case .rdr2Video(let setting):
+        guard let value, let video = try RDR2Video(drive: root) else {
+          throw ProfileError("RDR2 video settings are unavailable.")
+        }
+        try video.replace(setting, with: value)
       case .argument, .library:
         let relative: String
         if case .library(_, let dest, _) = operation {
@@ -231,7 +285,7 @@ public enum ProfileRuntime {
           guard let change = ledger.changes[id], wanted[id] != change.operation else { continue }
           if deferLibraries, case .library = change.operation { continue }
           let now = try context.current(change.operation)
-          if now == change.applied {
+          if now == change.applied, change.previous != change.applied {
             try replace(change.previous, previous: now, operation: change.operation)
           } else if case .argument(let flag) = change.operation, let now,
             let text = String(data: now, encoding: .utf8)
@@ -247,7 +301,7 @@ public enum ProfileRuntime {
           }
           if now != change.applied, change.pending != true {
             switch change.operation {
-            case .library, .registry: ledger.edited[id] = change.operation
+            case .library, .registry, .rdr2Video: ledger.edited[id] = change.operation
             default: break
             }
           }
@@ -259,6 +313,8 @@ public enum ProfileRuntime {
           currentFix = fix.id
           let op = fix.operation
           let now = try context.current(op)
+          // The game generates system.xml during its first start.
+          if case .rdr2Video = op, now == nil { continue }
           if let change = ledger.changes[fix.id] {
             if now == change.applied {
               if change.pending == true {
@@ -290,8 +346,14 @@ public enum ProfileRuntime {
             skipped.append(fix.id)
             continue
           }
-          let target = try context.desired(op, current: now)
-          if target != now {
+          guard let target = try context.desired(op, current: now) else { continue }
+          if op.isRDR2Video, target == now {
+            // Observe an already-correct setting without writing or claiming it.
+            // A subsequent in-game edit must win on the next launch.
+            ledger.changes[fix.id] = Change(
+              operation: op, previous: now, applied: target, pending: false)
+            try save()
+          } else if target != now {
             ledger.changes[fix.id] = Change(
               operation: op, previous: now, applied: target, pending: true)
             try save()
@@ -362,20 +424,19 @@ public enum ProfileRuntime {
     for fix in enabled {
       switch fix.operation {
       case .argument: args.append(fix)
-      case .library, .registry: files.append(fix)
+      case .library, .registry, .rdr2Video: files.append(fix)
       case .environment(let name, let value):
         if environment[name] == value {
           ephemeral.append(fix.id)
         } else {
           overridden.append(fix.id)
         }
-      case .variant(let name, let aliases):
-        if let active = environment["NOTPROTON_RUNNER_VARIANT"],
-          ([name] + (aliases ?? [])).contains(active)
-        {
-          guard
-            environment["CX_ROOT"]?.contains("+" + active + "@") == true
-              || environment["CX_ROOT"]?.contains("+" + active + "+") == true
+      case .variant(let name, _):
+        if environment["NOTPROTON_RUNNER_VARIANT"] == name {
+          guard let root = environment["CX_ROOT"],
+            root.contains("+" + name + "@") || root.contains("+" + name + "+"),
+            ProfileSteamTool(store: store, spec: spec).runnerMatchesComponent(
+              name, root: URL(fileURLWithPath: root))
           else {
             throw ProfileStepFailure(
               id: fix.id,

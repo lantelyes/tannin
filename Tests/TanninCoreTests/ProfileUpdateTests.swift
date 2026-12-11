@@ -4,6 +4,45 @@ import Testing
 @testable import TanninCore
 
 @Suite struct ProfileUpdateTests {
+  @Test func legacyRDR2LaunchOptionsSelectTheCurrentDriverOnlyOnAutomatic() throws {
+    let profile = try ProfileCatalog.bundled.load("1174180")
+    let key = "NOTPROTON_RUNNER_VARIANT"
+    let legacy = "rdr2-vulkan-linear-1123"
+    let current = "tannin-rdr2-vulkan-1123"
+    for env in [[:], [key: ""], [key: legacy], [key: current]] {
+      let launch = try ProfileRuntime.settings(profile, environment: env, arguments: [], install: nil)
+      #expect(!launch.skipGraphics)
+      #expect((launch.values[key] ?? env[key]) == current)
+    }
+    for (env, args) in [
+      ([key: "my-runner"], []),
+      ([key: legacy, "NOTPROTON_ENV_TANNIN_LAYER": "dxmt"], []),
+      ([key: legacy, EngineSpec.wine1123.dxvkPlugin: "1"], []),
+      ([key: legacy], ["-dx12"]),
+    ] {
+      let launch = try ProfileRuntime.settings(profile, environment: env, arguments: args, install: nil)
+      #expect(launch.skipGraphics)
+      #expect(launch.values[key] == nil)
+    }
+  }
+
+  @Test func runnerMustContainTheBundledDriverEvenWhenTheVariantNameMatches() throws {
+    let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let store = GameProfileStore(paths: Paths(home: home))
+    let tool = ProfileSteamTool(store: store, spec: .wine1123)
+    let name = "tannin-rdr2-vulkan-1123"
+    let root = home.appending(path: "crossover-tannin-1123+\(name)@old/CrossOver")
+    let library = root.appending(path: "lib/libMoltenVK.dylib")
+    #expect(tool.runnerMatchesComponent("wine-supplied", root: root))
+    #expect(!tool.runnerMatchesComponent(name, root: root))
+    try ProfileAuthoring.write(Data("older driver".utf8), to: library)
+    #expect(!tool.runnerMatchesComponent(name, root: root))
+    let source = store.catalog.root.appending(path: "components/\(name)/libMoltenVK.dylib")
+    try ProfileAuthoring.write(Data(contentsOf: source), to: library)
+    #expect(tool.runnerMatchesComponent(name, root: root))
+  }
+
   @Test func onlyGameLauncherAndReferencedDriverChangesOfferAnUpdate() throws {
     let fm = FileManager.default
     let home = fm.temporaryDirectory.appending(path: UUID().uuidString)
@@ -45,21 +84,25 @@ import Testing
     try ProfileAuthoring.write(Data(text.utf8), to: descriptor)
     #expect(try state() == .ready)
 
-    try change(game, field: "revision", to: profile.game.revision + 1)
-    #expect(try state() == .update)
+    for previous in [1, 2] {
+      try change(game, field: "revision", to: previous)
+      #expect(try state() == .update)
+    }
     #expect(try state(bundled: false) == .ready)
     try stage(game)
     try change(launcher, field: "title", to: "Earlier launcher")
     #expect(try state() == .update)
     try stage(launcher)
-    try change(manifest, field: "sha256", to: String(repeating: "0", count: 64))
+    let previousDigest = "294e9ef77c6036ab4f4d93117d752b6e31fa6c8c4345bc085e062a6ee3ced80a"
+    try change(manifest, field: "sha256", to: previousDigest)
     #expect(try state() == .update)
     try stage(manifest)
     try ProfileAuthoring.write(Data(), to: staged.appending(path: "games/77.json"))
     try ProfileAuthoring.write(Data(), to: staged.appending(path: "components/unused/component.json"))
     #expect(try state() == .ready)
 
-    try ProfileAuthoring.write(Data(), to: descriptor)
+    let stale = text.replacingOccurrences(of: digest, with: previousDigest)
+    try ProfileAuthoring.write(Data(stale.utf8), to: descriptor)
     #expect(try state() == .apply)
     try ProfileAuthoring.write(Data(text.utf8), to: descriptor)
     try ProfileAuthoring.write(Data(), to: asset)

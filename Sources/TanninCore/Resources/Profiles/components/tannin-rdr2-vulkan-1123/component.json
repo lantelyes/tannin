@@ -2,16 +2,16 @@
   "engine": "tannin-1123",
   "name": "tannin-rdr2-vulkan-1123",
   "file": "libMoltenVK.dylib",
-  "sha256": "294e9ef77c6036ab4f4d93117d752b6e31fa6c8c4345bc085e062a6ee3ced80a",
-  "source": "https://github.com/gauthierpiarrette/highball/releases/download/engine-components/moltenvk-1.4.2-shadow-import-1-linear-fallback-1-shadow-readback-1-x86_64.tar.gz",
-  "archiveSHA256": "7c84c592c023e761994cf4a0f5fb2e0a8a22bac8dfe3f787c4135a735f873e90",
+  "sha256": "c90a58e93e366350b7b309006fb4125f9c4db7fbb5e782f27e8fb1643fe61a2b",
   "upstreamSource": "https://github.com/KhronosGroup/MoltenVK/tree/db66022459ffb663aa2b50f6b018bc2e124f5edf",
   "buildSource": "https://github.com/gauthierpiarrette/highball/tree/516da2758e699123ceee83b9a116bd28ceaaadf2",
-  "buildCommand": "MVK_PATCHES=\"shadow-import linear-fallback shadow-readback\" Scripts/build-moltenvk.sh v1.4.2",
   "sourceFileSHA256": {
     "Scripts/build-moltenvk.sh": "10f4d403edb695289a046e61dcac3284c7164d3100fdaee309f207edc9cfcb74",
     "spike/patches/moltenvk-shadow-import.patch": "ca4919663df7f8835b28eeb827c25b9884fc9c32620eff4d2f23c59225f81c84",
     "spike/patches/moltenvk-linear-fallback.patch": "2ff3653d0e0951d95069baa4c9c491772d6e2a3f754d6afe0233fafde034aa41",
     "spike/patches/moltenvk-shadow-readback.patch": "023eeffbf45523228bb631c44ef9d7edfff4d90828551fa949cbdb6b6626f157"
-  }
+  },
+  "localPatch": "Tools/rdr2-moltenvk/moltenvk-single-drawable.patch",
+  "localPatchSHA256": "33eca479f1813b1670fef18bfa1983f98c47827352041b47bfc3201919b9d4ea",
+  "buildCommand": "python3 Tools/rdr2-moltenvk/build.py --output /tmp/libMoltenVK.dylib"
 }

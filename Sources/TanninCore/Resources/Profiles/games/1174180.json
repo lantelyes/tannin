@@ -42,6 +42,15 @@
           "value" : "-ignorepipelinecache"
         }
       }
+    },
+    {
+      "automaticRendererOnly" : true,
+      "id" : "retina-fullscreen",
+      "operation" : {
+        "rdr2Video" : {
+          "setting" : "screenHeight"
+        }
+      }
     }
   ],
   "id" : "1174180",
@@ -51,7 +60,7 @@
       "revision" : 1
     }
   ],
-  "revision" : 1,
+  "revision" : 3,
   "schema" : 1,
   "sources" : [
     {

@@ -34,10 +34,11 @@ and checks the downloads against pinned SHA-256 hashes.
 
 The Tannin app includes the following software and recipe data.
 
-- The RDR2 profile has a separate x86_64 build of MoltenVK 1.4.2, from Highball.
-  It carries Highball's shadow-import, linear-fallback and shadow-readback patches.
-  The component manifest records the release archive, hashes, source revisions
-  and the command to build it. The recipe also uses WineD3D files from the
+- Tannin builds a separate x86_64 MoltenVK 1.4.2 for the RDR2 profile.
+  It carries Highball's shadow-import, linear-fallback and shadow-readback patches
+  plus Tannin's single-drawable patch to synchronize access to swapchain images.
+  See Tools/rdr2-moltenvk and the component manifest for source revisions,
+  hashes and build instructions. The recipe also uses WineD3D files from the
   player's Wine installation and stages copies in the game's Wine environment.
   MoltenVK source: https://github.com/KhronosGroup/MoltenVK/tree/db66022459ffb663aa2b50f6b018bc2e124f5edf
   Highball build and patches: https://github.com/gauthierpiarrette/highball/tree/516da2758e699123ceee83b9a116bd28ceaaadf2

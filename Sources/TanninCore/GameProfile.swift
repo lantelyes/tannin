@@ -25,8 +25,14 @@ public enum ProfileOperation: Codable, Equatable, Sendable {
   case environment(name: String, value: String)
   case variant(name: String, aliases: [String]? = nil)
   case argument(value: String)
+  case rdr2Video(setting: RDR2VideoSetting)
   case registry(key: String, name: String, type: String, value: String)
   case library(asset: String, destination: String, format: ProfileLibraryFormat? = nil)
+
+  var isRDR2Video: Bool {
+    if case .rdr2Video = self { return true }
+    return false
+  }
 
   func hasSameTarget(as other: Self) -> Bool {
     switch (self, other) {
@@ -104,6 +110,10 @@ public struct GameProfile: Codable, Equatable, Sendable {
         else { throw ProfileError("Unsupported environment setting in \(fix.id).") }
       case .variant(let name, let aliases):
         for identifier in [name] + (aliases ?? []) { try Self.validateID(identifier) }
+      case .rdr2Video:
+        guard id == "1174180", fix.automaticRendererOnly else {
+          throw ProfileError("RDR2 video settings require the automatic RDR2 renderer.")
+        }
       case .argument(let value):
         guard value.hasPrefix("-"), !value.contains(where: \.isWhitespace), !value.contains("\0")
         else { throw ProfileError("Expected one game argument in \(fix.id).") }
@@ -269,6 +279,7 @@ public struct GameProfileStore: Sendable {
     case .library: return "Tannin couldn’t prepare the graphics files for this game."
     case .registry: return "Tannin couldn’t update this game’s Wine settings."
     case .argument: return "Tannin couldn’t update the game’s startup arguments."
+    case .rdr2Video: return "Tannin couldn’t update RDR2’s video settings."
     default: return "Tannin couldn’t prepare this game’s profile."
     }
   }

@@ -116,30 +116,45 @@ public struct ProfileSteamTool: Sendable {
       guard component.name == name, component.engine == spec.build, component.file == "libMoltenVK.dylib" else {
         throw ProfileError("Invalid profile driver \(name).")
       }
-      let previous = try? JSONDecoder().decode(Component.self, from: Data(contentsOf: staged.root.appending(path: relative)))
-      if previous != component { return .update }
-      let tree = store.root.appending(path: "components/\(component.sha256)")
-      let variant = store.paths.notproton.appending(path: "variants/\(name).conf")
-      guard (try? String(contentsOf: variant, encoding: .utf8)) == component.descriptor(tree: tree),
-            (try? Hashing.sha256(of: tree.appending(path: component.file))) == component.sha256
-      else { return .apply }
+      let state = componentState(component, staged: staged)
+      if state != .ready { return state }
     }
     return .ready
   }
 
+  private func componentState(_ component: Component, staged: ProfileCatalog) -> ProfileReadiness {
+    let file = staged.root.appending(path: "components/\(component.name)/component.json")
+    let previous = try? JSONDecoder().decode(Component.self, from: Data(contentsOf: file))
+    if previous != component { return .update }
+    let tree = store.root.appending(path: "components/\(component.sha256)")
+    let variant = store.paths.notproton.appending(path: "variants/\(component.name).conf")
+    guard (try? String(contentsOf: variant, encoding: .utf8)) == component.descriptor(tree: tree),
+      (try? Hashing.sha256(of: tree.appending(path: component.file))) == component.sha256
+    else { return .apply }
+    return .ready
+  }
+
+  /// NotProton can fall back to an older clone with the same variant name if a rebuild fails.
+  func runnerMatchesComponent(_ name: String, root: URL) -> Bool {
+    let file = store.catalog.root.appending(path: "components/\(name)/component.json")
+    // Variants supplied by Wine have no bundled manifest.
+    guard FileManager.default.fileExists(atPath: file.path) else { return true }
+    guard let component = try? JSONDecoder().decode(Component.self, from: Data(contentsOf: file)),
+      component.name == name, component.engine == spec.build, component.file == "libMoltenVK.dylib"
+    else { return false }
+    return (try? Hashing.sha256(of: root.appending(path: "lib/\(component.file)"))) == component.sha256
+  }
+
   /// A per-game Wine choice is handled on the game page. Only shared files belong in Steam Play upkeep.
   func payloadIsCurrent(ids: [String]) -> Bool {
-    let fm = FileManager.default
     let marker = directory.appending(path: "tannin-profile-version")
     guard (try? String(contentsOf: marker, encoding: .utf8)) == stamp else { return false }
     guard driverFilesAreUsable(helperDigest: Self.helperDigest),
       let components = try? bundledComponents() else { return false }
-    for (_, component) in components where component.engine == spec.build {
-      let variant = store.paths.notproton.appending(path: "variants/\(component.name).conf")
-      let asset = store.root.appending(path: "components/\(component.sha256)/\(component.file)")
-      guard fm.fileExists(atPath: variant.path), (try? Hashing.sha256(of: asset)) == component.sha256 else { return false }
-    }
     let staged = ProfileCatalog(root: directory.appending(path: "Profiles"))
+    for (_, component) in components where component.engine == spec.build {
+      guard componentState(component, staged: staged) == .ready else { return false }
+    }
     return ids.allSatisfy { id in
       guard let bundled = try? store.catalog.load(id) else { return false }
       return (try? staged.load(id).fingerprint) == bundled.fingerprint
