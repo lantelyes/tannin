@@ -3,7 +3,7 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
-## 0.10.0 (not released yet)
+## 0.10.0 (December 11, 2026)
 
 - When an installed game profile has an update, choose **Update Profile** on the game page. Tannin remembers each game's Wine selection and profile preference.
 - Red Dead Redemption 2’s Optimized profile fixes a Vulkan stall that could slow the game to a crawl in the opening cabin scene. It also fixes cropped fullscreen video and a visible Dock at full resolution on a Retina MacBook.
