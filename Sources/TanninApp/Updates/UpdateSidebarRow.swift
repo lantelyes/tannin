@@ -6,7 +6,7 @@ struct UpdateSidebarRow: View {
     @Environment(Updates.self) private var updates
 
     var body: some View {
-        if case let .available(version) = updates.status {
+        if case let .available(version) = updates.status, updates.canCheck {
             Button {
                 NSApp.activate()
                 updates.checkNow()
@@ -17,8 +17,8 @@ struct UpdateSidebarRow: View {
                         .foregroundStyle(.tint)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Update Available")
-                        Text("Tannin \(version)")
+                        Text("Update Tannin")
+                        Text("Version \(version)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

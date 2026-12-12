@@ -9,16 +9,16 @@ struct SteamPlaySheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Add Steam Play to Steam?")
+            Text("Enable Steam Play?")
                 .font(.title3.bold())
 
             VStack(alignment: .leading, spacing: 12) {
                 point("arrow.clockwise", "Steam quits and reopens",
-                      "Tannin adds one file to Steam and re-signs the app.")
+                      "Tannin adds one file to Steam and replaces Valve’s signature with a local signature.")
                 point("lock.shield", "macOS asks for permission",
-                      "Allow Tannin to modify other apps. Then approve Steam’s controller and keyboard access again.")
+                      "Allow Tannin to modify Steam. Steam may ask again for Accessibility and Input Monitoring access for your keyboard and controller.")
                 point("arrow.uturn.backward", "You can undo this",
-                      "Removing Steam Play restores Valve’s original Steam. Your games, saves, and account aren’t affected.")
+                      "Removing Steam Play restores a Valve-signed copy. Your games, saves, and account stay in place.")
             }
 
             Text("Valve doesn’t support modifying Steam.")
@@ -29,7 +29,7 @@ struct SteamPlaySheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Add Steam Play") {
+                Button("Enable Steam Play") {
                     dismiss()
                     Task {
                         if isForSetup {

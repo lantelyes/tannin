@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 import TanninCore
 
 /// Development aid: when TANNIN_SNAPSHOT_DIR is set, the app walks its own screens in light and dark,
@@ -14,7 +14,10 @@ enum Snapshotter {
                     openWindow: (String) -> Void, openSettings: () -> Void) async {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? await Task.sleep(for: .milliseconds(600))
-        window(WindowID.main)?.setContentSize(NSSize(width: 940, height: 640))
+        let minimum = ProcessInfo.processInfo.environment["TANNIN_SNAPSHOT_MINIMUM"] == "1"
+        let large = ProcessInfo.processInfo.environment["TANNIN_SNAPSHOT_LARGE"] == "1"
+        let size = minimum ? NSSize(width: 780, height: 520) : large ? NSSize(width: 1240, height: 800) : NSSize(width: 960, height: 700)
+        window(WindowID.main)?.setContentSize(size)
         // Controls are drawn greyed in a window that is not in front, so bring the app forward for its pictures.
         NSRunningApplication.current.activate(options: [.activateAllWindows])
         NSApp.activate(ignoringOtherApps: true)
@@ -25,24 +28,42 @@ enum Snapshotter {
         for (name, appearance) in appearances where !setupOnly {
             NSApp.appearance = NSAppearance(named: appearance)
 
-            await model.showLiveData()
-            await capture(WindowID.main, to: folder.appending(path: "live-\(name).png"))
+            if only == nil && cases == nil {
+                await model.showLiveData()
+                await capture(WindowID.main, to: folder.appending(path: "live-\(name).png"))
+            }
 
-            for scenario in Fixture.mainWindowScenarios where only.map({ scenario.name.hasPrefix($0) }) ?? true {
+            for scenario in Fixture.mainWindowScenarios where includes(scenario.name) {
                 model.show(scenario.fixture)
                 updates.show(scenario.fixture.updates)
+                if scenario.name.hasPrefix("menu-") {
+                    let menu = NSHostingMenu(rootView: MenuBarContent().environment(model).environment(updates))
+                    try? await Task.sleep(for: .milliseconds(200))
+                    let items = describe(menu)
+                    try? items.write(to: folder.appending(path: "\(scenario.name)-\(name).txt"), atomically: true, encoding: .utf8)
+                    continue
+                }
                 let isSheet = scenario.fixture.isShowingSteamPlaySheet || scenario.fixture.d3dMetalAdd != nil
+                    || model.isReviewingReport || model.previewImpact != nil
                 await capture(WindowID.main, to: folder.appending(path: "\(scenario.name)-\(name).png"), sheet: isSheet)
                 if isSheet {
+                    #if DEBUG
+                    if ProcessInfo.processInfo.environment["TANNIN_SNAPSHOT_KEYBOARD"] == "1",
+                       let sheet = window(WindowID.main)?.attachedSheet {
+                        await checkKeyboard(sheet, to: folder.appending(path: "\(scenario.name)-\(name)"))
+                    }
+                    #endif
+                    model.previewImpact = nil
+                    model.isReviewingReport = false
                     model.isShowingSteamPlaySheet = false
                     model.isShowingD3DMetalSheet = false
                     try? await Task.sleep(for: .milliseconds(600))
                 }
             }
 
-            if only == nil, !drawsItself { captureQuestion(to: folder.appending(path: "move-\(name).png")) }
+            if only == nil, cases == nil, !drawsItself { captureQuestion(to: folder.appending(path: "move-\(name).png")) }
         }
-        if only != nil, !setupOnly { return NSApp.terminate(nil) }
+        if only != nil || cases != nil, !setupOnly { return NSApp.terminate(nil) }
 
         if !setupOnly {
             openSettings()
@@ -59,17 +80,22 @@ enum Snapshotter {
 
         // Whether Details are open is the person's own setting; it is put back as it was afterwards.
         let detailsKey = "setupDetailsExpanded"
-        let detailsWereOpen = UserDefaults.standard.bool(forKey: detailsKey)
+        let detailsWereOpen = UserDefaults.standard.object(forKey: detailsKey)
         UserDefaults.standard.set(false, forKey: detailsKey)
+        if cases != nil, let first = Fixture.setupScenarios.first(where: { includes($0.name) }) {
+            model.show(first.fixture)
+        }
         openWindow(WindowID.setup)
         if setupOnly { window(WindowID.main)?.orderOut(nil) }
         for (name, appearance) in appearances {
             NSApp.appearance = NSAppearance(named: appearance)
             // The window as it is on this Mac right now, with this Mac's own library. Not a picture to publish.
             UserDefaults.standard.set(false, forKey: detailsKey)
-            await model.showLiveData()
-            await capture(WindowID.setup, to: folder.appending(path: "setup-live-\(name).png"))
-            for scenario in Fixture.setupScenarios where only.map({ scenario.name.hasPrefix($0) }) ?? true {
+            if cases == nil {
+                await model.showLiveData()
+                await capture(WindowID.setup, to: folder.appending(path: "setup-live-\(name).png"))
+            }
+            for scenario in Fixture.setupScenarios where includes(scenario.name) {
                 UserDefaults.standard.set(scenario.fixture.showsSetupDetails, forKey: detailsKey)
                 model.show(scenario.fixture)
                 await capture(WindowID.setup, to: folder.appending(path: "\(scenario.name)-\(name).png"))
@@ -79,8 +105,56 @@ enum Snapshotter {
         NSApp.terminate(nil)
     }
 
+    #if DEBUG
+    /// Keep sample keystrokes in this process and in the presented example sheet.
+    private static func checkKeyboard(_ sheet: NSWindow, to file: URL) async {
+        func press(_ code: UInt16, _ text: String, modifiers: NSEvent.ModifierFlags = []) {
+            guard sheet.sheetParent != nil else { return }
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers,
+                                                timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: sheet.windowNumber, context: nil, characters: text,
+                                                charactersIgnoringModifiers: text, isARepeat: false, keyCode: code) {
+                    sheet.sendEvent(event)
+                }
+            }
+        }
+        if !file.lastPathComponent.contains("d3dmetal") {
+            for _ in 0..<6 {
+                press(48, "\t")
+                try? await Task.sleep(for: .milliseconds(100))
+                press(119, "\u{f72b}", modifiers: .function)
+                try? await Task.sleep(for: .milliseconds(110))
+            }
+            await screenshot(drawsItself ? sheet : (sheet.sheetParent ?? sheet), to: file.appendingPathExtension("end.png"))
+        }
+        press(53, "\u{1b}")
+        try? await Task.sleep(for: .milliseconds(550))
+        let state = sheet.sheetParent == nil ? "dismissed" : "still attached"
+        try? state.write(to: file.appendingPathExtension("escape.txt"), atomically: true, encoding: .utf8)
+    }
+    #endif
+
     /// TANNIN_SNAPSHOT_ONLY=game-fixed photographs only the main window's scenarios whose names start that way.
     private static var only: String? { ProcessInfo.processInfo.environment["TANNIN_SNAPSHOT_ONLY"] }
+
+    /// Exact names allow a repeatable review without entering any live screens.
+    private static var cases: Set<String>? {
+        ProcessInfo.processInfo.environment["TANNIN_SNAPSHOT_CASES"].map { Set($0.split(separator: ",").map(String.init)) }
+    }
+
+    private static func includes(_ name: String) -> Bool {
+        cases?.contains(name) ?? only.map { name.hasPrefix($0) } ?? true
+    }
+
+    /// Read the native menu without invoking any command.
+    private static func describe(_ menu: NSMenu, indent: String = "") -> String {
+        menu.update()
+        return menu.items.filter { !$0.isSeparatorItem }.map { item in
+            let label = "\(indent)\(item.isEnabled ? "enabled" : "disabled")  \(item.title)\n"
+            return label + (item.submenu.map { describe($0, indent: indent + "  ") } ?? "")
+        }.joined()
+    }
 
     /// The name SwiftUI gives the window of a `Settings` scene.
     private static let settingsWindowID = "com_apple_SwiftUI_Settings_window"
@@ -113,12 +187,12 @@ enum Snapshotter {
 
     private static func capture(_ id: String, to file: URL, sheet: Bool = false) async {
         window(id)?.makeKeyAndOrderFront(nil)
-        try? await Task.sleep(for: .milliseconds(900))
+        try? await Task.sleep(for: .milliseconds(sheet ? 1200 : 900))
         guard let window = window(id) else {
             FileHandle.standardError.write(Data("no window \(id): \(NSApp.windows.map { $0.identifier?.rawValue ?? "?" })\n".utf8))
             return
         }
-        await screenshot(window, to: file)
+        await screenshot(drawsItself && sheet ? window.attachedSheet ?? window : window, to: file)
     }
 
     /// With TANNIN_SNAPSHOT_DRAW=1 the app draws its windows into the pictures itself. The system's capture

@@ -18,22 +18,24 @@ public struct SteamLauncher: Sendable {
     public init(paths: Paths = .live) { self.paths = paths }
 
     public enum Request: Sendable, Equatable {
+        case library, downloads
         case play(String)
         case install(String)
         case showInLibrary(String)
 
-        var appID: String {
-            switch self {
-            case let .play(id), let .install(id), let .showInLibrary(id): id
-            }
-        }
     }
 
     /// The address Steam understands for a request. App IDs are digits only, so nothing else can end up in it.
     static func address(for request: Request) throws -> String {
-        let appID = request.appID
+        let appID: String
+        switch request {
+        case .library: return "steam://open/library"
+        case .downloads: return "steam://open/downloads"
+        case let .play(id), let .install(id), let .showInLibrary(id): appID = id
+        }
         guard !appID.isEmpty, appID.allSatisfy({ $0.isASCII && $0.isNumber }) else { throw SteamLauncherError.badAppID(appID) }
         return switch request {
+        case .library, .downloads: throw SteamLauncherError.badAppID(appID)
         case .play: "steam://rungameid/\(appID)"
         case .install: "steam://install/\(appID)"
         case .showInLibrary: "steam://nav/games/details/\(appID)"

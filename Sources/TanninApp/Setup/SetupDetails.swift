@@ -46,14 +46,23 @@ struct SetupDetails: View {
     }
 
     @ViewBuilder private func mark(_ step: Setup.Step) -> some View {
-        if isDone(step) {
+        if step == .steamPlay, needsAttention {
+            StatusSymbol.warning.image
+        } else if step == .steamPlay, phase == .addingSteamPlay {
+            ProgressView().controlSize(.small)
+        } else if isDone(step) {
             StatusSymbol.ok.image
         } else if stage(step)?.isRunning == true {
             ProgressView().controlSize(.small)
-        } else if step == .steamPlay, phase == .foreignTool {
-            StatusSymbol.warning.image
         } else {
             StatusSymbol.pending.image
+        }
+    }
+
+    private var needsAttention: Bool {
+        switch phase {
+        case .registrationFailed, .reopenFailed, .steamPlayFailed, .steamPlayRefused, .foreignTool: true
+        default: false
         }
     }
 
@@ -90,18 +99,21 @@ struct SetupDetails: View {
             // While the engine is on its way the bridge is simply next.
             return stage(.engine) != nil ? "Waiting for Wine" : toDownload(step)
         case .steamPlay:
-            if isDone(step) { return "On" }
             switch phase {
+            case .registrationFailed: return "Register game profiles"
+            case .reopenFailed: return "Open Steam"
             case .foreignTool: return "Another tool has modified Steam"
-            case .readyForSteamPlay, .steamPlayRefused, .steamPlayFailed: return "Ready to add"
-            case .addingSteamPlay: return "Adding"
-            default: return "Asks first"
+            case .readyForSteamPlay: return "Ready to enable"
+            case .steamPlayRefused: return "Permission needed"
+            case .steamPlayFailed: return "Try again"
+            case .addingSteamPlay: return "Finishing setup"
+            default: return isDone(step) ? "Installed" : "Asks first"
             }
         }
     }
 
     private func toDownload(_ step: Setup.Step) -> String {
-        let bytes = Setup.downloads(for: step).reduce(Int64(0)) { $0 + ($1.size ?? 0) }
-        return "\(bytes.megabytes) to download"
+        let bytes = model.setupDownloadBytes[step] ?? Setup.downloads(for: step).reduce(Int64(0)) { $0 + ($1.size ?? 0) }
+        return bytes > 0 ? "\(bytes.megabytes) to download" : "Downloaded"
     }
 }

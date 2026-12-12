@@ -1,8 +1,7 @@
 import SwiftUI
 import TanninCore
 
-/// The bar for the whole of setup, with a line under it saying what is happening and how much of the part in
-/// hand has arrived. The same bar stays where it was when setup is paused or has stopped.
+/// Display progress for the current transfer, using the same bytes in the bar and label.
 struct SetupWait: View {
     enum State: Equatable {
         case working, paused
@@ -40,38 +39,39 @@ struct SetupWait: View {
     }
 
     @ViewBuilder private var bar: some View {
-        if let fraction = work.fraction {
+        if let fraction = work.downloadFraction, state == .working || work.hasRetainedBytes {
             ProgressView(value: fraction)
-                .accessibilityLabel("Setup")
+                .accessibilityLabel(progressLabel)
         } else if state == .working {
-            // Rosetta is installed by macOS, which does not say how far along it is.
             ProgressView()
                 .progressViewStyle(.linear)
-                .accessibilityLabel("Setup")
-        } else {
-            ProgressView(value: 0)
-                .accessibilityLabel("Setup")
+                .accessibilityLabel(progressLabel)
         }
+    }
+
+    private var progressLabel: String {
+        guard let step = work.downloadStep else { return line }
+        return "\(step == 1 ? "Wine" : "Steam bridge"), download \(step) of 2"
     }
 
     private var line: String {
         switch state {
         case let .failed(message): message
-        case .paused: "Paused"
+        case .paused: work.downloadStep == 1 ? "Wine download paused" : "Steam bridge download paused"
         case .working:
             switch work.stage {
             case .rosetta: "Installing Rosetta…"
-            case .engineDownload: "Downloading Wine \(EngineSpec.forSetup.wine)"
+            case .engineDownload: "Wine \(EngineSpec.forSetup.wine)"
             case .engineUnpack: "Verifying and unpacking Wine \(EngineSpec.forSetup.wine)…"
             case .bridgePrepare: "Preparing the Steam bridge…"
-            case .bridgeDownload: "Downloading the Steam bridge"
+            case .bridgeDownload: "Steam bridge"
             case .bridgeBuild: "Building the Steam bridge…"
             }
         }
     }
 
     private var amount: String? {
-        guard let received = work.received, let total = work.total else { return nil }
-        return "\(Int((Double(received) / 1_000_000).rounded())) of \(total.megabytes)"
+        guard let received = work.received, state == .working || work.hasRetainedBytes else { return nil }
+        return work.total.map { "\(received.megabytes) of \($0.megabytes)" } ?? received.megabytes
     }
 }

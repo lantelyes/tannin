@@ -9,7 +9,7 @@ struct GameRendererSettings: View {
     let renderer: GraphicsLayer?
 
     var body: some View {
-        Section(renderer.map { "\($0.title) Settings" } ?? "Graphics") {
+        Section(renderer.map { "\($0.title) Settings" } ?? "Direct3D Settings") {
             switch renderer {
             case .d3dMetal:
                 Toggle(isOn: $draft.rayTracing) {

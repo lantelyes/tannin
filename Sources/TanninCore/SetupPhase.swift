@@ -34,7 +34,7 @@ public struct SetupFailure: Sendable, Equatable {
             message = "The download stopped. Check your internet connection."
         case DownloadError.wrongSize, DownloadError.wrongHash:
             progress.download = nil
-            message = "The download was incomplete, so Tannin deleted it. Try again."
+            message = "Tannin deleted the incomplete download."
         default:
             progress.download = nil
             message = progress.step == .rosetta
@@ -52,6 +52,22 @@ public enum SteamPlayAdd: Sendable, Equatable {
     /// macOS did not let Tannin change Steam.app.
     case refused
     case failed(String)
+    case registrationFailed(String)
+    case reopenFailed
+
+    /// A retry resumes from the failed step. Registering profiles needs Steam closed.
+    public func finish(install: () throws -> Void, register: () throws -> Void, open: () throws -> Void) -> Self {
+        switch self {
+        case .registrationFailed, .reopenFailed: break
+        default:
+            do { try install() } catch { return SteamPlayAdd(error) }
+        }
+        if self != .reopenFailed {
+            do { try register() } catch { return .registrationFailed(String(describing: error)) }
+        }
+        do { try open() } catch { return .reopenFailed }
+        return .idle
+    }
 
     public init(_ error: any Error) {
         if case SteamAddonError.notPermitted = error {
@@ -83,6 +99,23 @@ public struct SetupWork: Sendable, Equatable {
     public let received: Int64?
     public let total: Int64?
 
+    /// The bar and the displayed byte count must refer to the same transfer.
+    public var downloadFraction: Double? {
+        guard let received, let total, total > 0 else { return nil }
+        return min(1, max(0, Double(received) / Double(total)))
+    }
+
+    /// An empty or discarded file has no retained progress to draw on a stopped screen.
+    public var hasRetainedBytes: Bool { (received ?? 0) > 0 }
+
+    public var downloadStep: Int? {
+        switch stage {
+        case .engineDownload: 1
+        case .bridgeDownload: 2
+        default: nil
+        }
+    }
+
     /// Whether stopping now leaves something that can be picked up again.
     public var canPause: Bool {
         stage == .engineDownload || stage == .bridgeDownload || stage == .bridgePrepare
@@ -105,15 +138,23 @@ public enum SetupPhase: Sendable, Equatable {
     case addingSteamPlay
     case steamPlayRefused
     case steamPlayFailed(String)
+    case registrationFailed(String)
+    case reopenFailed
     case done
 
-    public init(states: [Setup.Step: Setup.State], progress: SetupProgress?, failure: SetupFailure?, steamPlay: SteamPlayAdd) {
+    public init(states: [Setup.Step: Setup.State], progress: SetupProgress?, failure: SetupFailure?, steamPlay: SteamPlayAdd, remaining: [Setup.Step: Int64] = [:]) {
         func isDone(_ step: Setup.Step) -> Bool { states[step]?.isDone == true }
         if states.isEmpty {
             self = .checking
         } else if isDone(.steamPlay), Setup.required.allSatisfy(isDone) {
             // Steam Play can be on in Steam while Tannin's own files are gone; then there is still work to do.
-            self = .done
+            switch steamPlay {
+            case .adding: self = .addingSteamPlay
+            case let .registrationFailed(reason): self = .registrationFailed(reason)
+            case .reopenFailed: self = .reopenFailed
+            case .failed(let error): self = .steamPlayFailed(error)
+            case .idle, .refused: self = .done
+            }
         } else if steamPlay == .adding {
             self = .addingSteamPlay
         } else if let progress {
@@ -132,12 +173,15 @@ public enum SetupPhase: Sendable, Equatable {
                 switch steamPlay {
                 case .refused: self = .steamPlayRefused
                 case let .failed(message): self = .steamPlayFailed(message)
-                case .idle, .adding: self = .readyForSteamPlay
+                case .idle, .adding, .registrationFailed, .reopenFailed: self = .readyForSteamPlay
                 }
             }
         } else {
             let missing = Setup.Step.allCases.filter { !isDone($0) }
-            let left = missing.flatMap(Setup.downloads(for:)).reduce(Int64(0)) { $0 + ($1.size ?? 0) }
+            let left = missing.reduce(Int64(0)) { sum, step in
+                let size = Setup.downloads(for: step).reduce(Int64(0)) { $0 + ($1.size ?? 0) }
+                return sum + min(size, max(0, remaining[step] ?? size))
+            }
             let total = Setup.downloadBytes
             self = .before(needsRosetta: !isDone(.rosetta), bytesLeft: left,
                            fraction: total > 0 ? Setup.downloadShare * Double(total - left) / Double(total) : 0)
@@ -158,6 +202,18 @@ extension Setup {
         case .bridge: [Pins.notProton, Pins.valveLinux, Pins.valveWin64]
         case .rosetta, .steam, .steamPlay: []
         }
+    }
+
+    /// Account for cached and resumable transfers when returning to setup. The downloader
+    /// still verifies the actual contents before using them.
+    public func remainingDownloadBytes() -> [Step: Int64] {
+        let downloader = Downloader(paths: paths)
+        return Dictionary(uniqueKeysWithValues: [Step.engine, .bridge].map { step in
+            let bytes = Self.downloads(for: step).reduce(Int64(0)) { sum, pin in
+                sum + (downloader.remainingBytes(for: pin) ?? 0)
+            }
+            return (step, bytes)
+        })
     }
 
     /// Everything setup downloads on a Mac that has none of it.
@@ -191,7 +247,8 @@ extension Setup {
             // The last file of the step is here: what follows is unpacking or assembling, which reports nothing.
             return SetupWork(stage: progress.step == .engine ? .engineUnpack : .bridgeBuild, fraction: fraction, received: nil, total: nil)
         }
+        let knownSize = download.total != nil && mine.allSatisfy { $0.size != nil }
         return SetupWork(stage: progress.step == .engine ? .engineDownload : .bridgeDownload,
-                         fraction: fraction, received: received, total: size(mine))
+                         fraction: fraction, received: received, total: knownSize ? size(mine) : nil)
     }
 }

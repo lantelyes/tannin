@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// A tinted note above a page's settings: something the user should know, with at most two things to do about it.
+/// Grouped forms provide their own row background. Only standalone notices need a tint.
 struct NoticeRow<Actions: View>: View {
     let symbol: StatusSymbol
     let text: String
+    var standalone = false
     @ViewBuilder var actions: Actions
 
     var body: some View {
@@ -19,15 +20,19 @@ struct NoticeRow<Actions: View>: View {
             HStack(spacing: 8) { actions }
                 .fixedSize()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(symbol.color.opacity(0.14), in: .rect(cornerRadius: 10))
+        .padding(.horizontal, standalone ? 12 : 0)
+        .padding(.vertical, standalone ? 9 : 2)
+        .background {
+            if standalone {
+                RoundedRectangle(cornerRadius: 10).fill(symbol.color.opacity(0.14))
+            }
+        }
         .accessibilityElement(children: .contain)
     }
 }
 
 extension NoticeRow where Actions == EmptyView {
-    init(symbol: StatusSymbol, text: String) {
-        self.init(symbol: symbol, text: text) { EmptyView() }
+    init(symbol: StatusSymbol, text: String, standalone: Bool = false) {
+        self.init(symbol: symbol, text: text, standalone: standalone) { EmptyView() }
     }
 }

@@ -105,18 +105,17 @@ public struct SteamAddon: Sendable {
     /// are touched on behalf of a copy.
     var isTheRealSteam: Bool { paths.steamApp.standardizedFileURL.path == Paths().steamApp.standardizedFileURL.path }
 
-    /// Asks Steam to quit, then insists. Throws if it is still running afterwards.
+    /// Request a normal exit. Never force an active Steam session to close.
     public func stopSteam() throws {
         guard isTheRealSteam else { return }
         let steam = SteamInstall(paths: paths)
         guard steam.isRunning() else { return }
+        try GameActivity.current(paths: paths).requireIdle()
         _ = try? Shell.run("/usr/bin/open", ["-g", "steam://exit"])
         for _ in 0..<30 {
             if !steam.isRunning() { return }
             Thread.sleep(forTimeInterval: 1)
         }
-        _ = try? Shell.run("/usr/bin/pkill", ["-x", "steam_osx"])
-        Thread.sleep(forTimeInterval: 2)
         if steam.isRunning() { throw SteamAddonError.steamStillRunning }
     }
 

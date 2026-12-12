@@ -10,6 +10,7 @@ struct TanninApp: App {
     var body: some Scene {
         Window("Tannin", id: WindowID.main) {
             RootView()
+                .onAppear { appDelegate.model = model }
                 .environment(model)
                 .environment(updates)
         }
@@ -22,6 +23,7 @@ struct TanninApp: App {
 
         Window("Set Up Tannin", id: WindowID.setup) {
             SetupView()
+                .onAppear { appDelegate.model = model }
                 .environment(model)
         }
         .windowStyle(.hiddenTitleBar)

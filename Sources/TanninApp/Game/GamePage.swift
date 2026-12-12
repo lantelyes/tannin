@@ -1,372 +1,275 @@
 import SwiftUI
 import TanninCore
 
-/// One game: its artwork, whether it can be played, and how it runs.
 struct GamePage: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
     let game: LibraryGame
+    @State private var move: Move?
+    @State private var restore: EnvironmentCopy.Info?
+    @State private var confirmingRestart = false
+    @State private var playAfterSave = false
+    @State private var confirmingConflict = false
+    @State private var showingOptions = false
+    @FocusState private var focusWindow: Bool
 
-    @State private var draft: SettingsDraft
-    @State private var isConfirmingQuit = false
-    @State private var isConfirmingRemoval = false
-    /// The move the user asked for and has not confirmed yet.
-    @State private var pendingMove: PendingMove?
-    @State private var isConfirmingMove = false
-    @State private var isConfirmingRestore = false
-    /// The fixed window chosen on the page, which may not be saved yet.
-    @State private var draftWindow: FixedWindow.Size?
-
-    init(game: LibraryGame) {
-        self.game = game
-        _draft = State(initialValue: SettingsDraft(game.settings))
+    private struct Move {
+        let spec: EngineSpec?
+        let backup: EnvironmentCopy.Info?
+        let changesVersion: Bool
+        let replaces: Bool
     }
 
-    private var hasChanges: Bool { draft.settings != game.settings.normalized || draftWindow != savedWindow }
-
-    private var savedWindow: FixedWindow.Size? { model.fixedWindows[game.appID] }
-    private var hasEnvironment: Bool { model.gamesWithEnvironment.contains(game.appID) }
-    private var isRunning: Bool { model.runningGames.contains(game.appID) }
-
-    /// A game's move to a Wine version, or with no version back to the default.
-    private struct PendingMove {
-        var spec: EngineSpec?
+    private var id: String { game.appID }
+    private var action: GameAction { model.action(for: game) }
+    private var edits: GameEdits { model.edits(game) }
+    private var draft: Binding<SettingsDraft> {
+        Binding(get: { SettingsDraft(edits.settings) }, set: { value in
+            model.update(game) { $0.settings = value.settings }
+        })
     }
-
-    /// The renderer whose settings the page shows: the chosen one, or what Automatic comes to. Nil when that
-    /// is not known yet, and for a Direct3D 9 game, which Wine draws itself.
-    private var effectiveLayer: GraphicsLayer? {
-        GraphicsLayer.inEffect(chosen: draft.layer, is32Bit: game.isInstalled ? game.is32Bit : nil, toolkitAdded: model.d3dMetalIsAdded,
-                               lastRan: game.isInstalled ? model.layerUsage[game.appID] : nil)
+    private var size: Binding<FixedWindow.Size?> {
+        Binding(get: { edits.window }, set: { value in model.update(game) { $0.window = value } })
+    }
+    private var hasEnvironment: Bool { model.gamesWithEnvironment.contains(id) }
+    private var readiness: ProfileReadiness? { model.profileReadiness[id] }
+    private var lastBackup: EnvironmentCopy.Info? { model.environmentCopies[id] }
+    private var steamOpen: Bool { model.status?.steamRunning == true }
+    private var target: String {
+        if let spec = move?.spec { return spec.title }
+        return "the default, " + (model.engines.first(where: \.isDefault)?.spec ?? .forSetup).title
+    }
+    private var missingEngine: EngineSpec? {
+        guard let restore else { return nil }
+        return EngineSpec.all.first { spec in
+            spec.wine == restore.fromWine && !model.engines.contains { $0.spec == spec && $0.isInstalled }
+        }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            if readiness == nil { GameHero(game: game) }
-            header
+            GameHero(game: game) {
+                mainAction.labelStyle(.titleAndIcon)
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.large)
+                    .disabled(model.isBusy)
+            }
+            HStack {
+                GameStatusLine(game: game)
+                Spacer(minLength: 4)
+                if edits.changed {
+                    Button("Revert") { model.revert(game) }
+                    Button("Save Changes") { requestSave(play: false) }
+                        .keyboardShortcut("s", modifiers: .command)
+                }
+            }
+            .disabled(model.isBusy)
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
             settings
         }
         .navigationTitle(game.name)
         .toolbar(removing: .title)
-        .toolbarBackgroundVisibility(readiness == nil ? .hidden : .automatic, for: .windowToolbar)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar { toolbar }
-        .onChange(of: draft.layer) {
-            // Settings that belong to the renderer just left would do nothing, so they are not carried over.
-            let trimmed = SettingsDraft(draft.settings.keeping(onlyWhatAppliesTo: effectiveLayer))
-            if trimmed != draft { draft = trimmed }
-        }
-        .onChange(of: savedWindow, initial: true) { draftWindow = savedWindow }
-        .onChange(of: game.launchOptions) {
-            // Saved, or changed in Steam itself: show what Steam has now.
-            draft = SettingsDraft(game.settings)
-        }
-        .confirmationDialog(moveTitle, isPresented: $isConfirmingMove, presenting: pendingMove) { move in
-            Button(model.status?.steamRunning == true ? "Quit Steam and Switch" : "Switch") {
-                Task { await model.moveGame(game.appID, to: move.spec) }
+        .confirmationDialog("Switch \(game.name) to \(target)?", isPresented: presenting($move), presenting: move) { choice in
+            Button(choice.replaces ? "Replace Backup and Switch" : "Switch", role: choice.replaces ? .destructive : nil) {
+                Task { await model.moveGame(id, to: choice.spec, reviewedBackup: choice.backup) }
             }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("Steam will quit and reopen. Tannin first backs up this game’s Windows environment (its settings, and sometimes its saves) so you can restore it.")
+        } message: { choice in
+            Text(WineReview.moveMessage(game: game.name, hasEnvironment: hasEnvironment,
+                                       changesVersion: choice.changesVersion, backup: choice.backup, steamOpen: steamOpen))
         }
-        .confirmationDialog(restoreTitle, isPresented: $isConfirmingRestore) {
-            Button(model.status?.steamRunning == true ? "Quit Steam and Restore" : "Restore") {
-                Task { await model.restoreGame(game.appID) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(restoreMessage)
-        }
-        .confirmationDialog("Quit Steam to save?", isPresented: $isConfirmingQuit) {
-            Button("Quit Steam and Save") { save() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Steam has to be closed to save these settings. Tannin will reopen it.")
-        }
-        .confirmationDialog("Remove Steam Play from Steam?", isPresented: $isConfirmingRemoval) {
-            Button("Remove Steam Play", role: .destructive) {
-                Task { await model.removeSteamPlay() }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(SteamPlayView.removalMessage)
-        }
-    }
-
-    // MARK: Under the artwork
-
-    private var readiness: ProfileReadiness? { model.profileReadiness[game.appID] }
-
-    private func showsCard(_ state: ProfileReadiness) -> Bool {
-        if model.profileSetupID == game.appID { return true }
-        if case .blocked = state, model.problem != nil { return false } // Shared upkeep already has its own notice.
-        return state.needsSetup
-    }
-
-    private func summary(_ state: ProfileReadiness) -> String {
-        if isRunning { return "Running" }
-        if model.problem != nil { return "Can’t start right now" }
-        if model.profileSetupID == game.appID { return "Installed" }
-        switch state {
-        case .ready: return "Ready to play · Optimized"
-        case .off: return "Default profile"
-        default: return "Installed"
-        }
-    }
-
-    private var header: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 8) {
-                if let readiness {
-                    GameThumbnail(url: game.art.cover ?? game.art.thumbnail, size: CGSize(width: 40, height: 46))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(game.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                        Text(summary(readiness)).font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 12)
-                    if !readiness.needsSetup && model.profileSetupID != game.appID {
-                        playButton.buttonStyle(.borderedProminent)
-                    }
-                } else {
-                    GameStatusLine(game: game)
-                    Spacer(minLength: 12)
-                    HStack(spacing: 6) {
-                        Text("Profile").foregroundStyle(.secondary)
-                        Text("Default")
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                if hasChanges {
-                    Button("Save Changes", action: requestSave)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(model.isBusy)
+        .confirmationDialog(missingEngine == nil ? "Restore the backup?" : "Install Wine first?",
+                            isPresented: presenting($restore), presenting: restore) { copy in
+            if let missingEngine {
+                Button("Install \(missingEngine.title)") { Task { await model.installEngine(missingEngine) } }
+            } else if EngineSpec.all.contains(where: { $0.wine == copy.fromWine }) {
+                Button("Restore Backup", role: .destructive) {
+                    Task { await model.restoreGame(id, reviewedBackup: copy) }
                 }
             }
-            notices
+            Button("Cancel", role: .cancel) {}
+        } message: { copy in
+            if !EngineSpec.all.contains(where: { $0.wine == copy.fromWine }) || missingEngine != nil {
+                Text("This backup needs Wine \(copy.fromWine). Restore it after installing that version.")
+            } else {
+                Text(WineReview.restoreMessage(game: game.name, backup: copy, steamOpen: steamOpen))
+            }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .padding(.bottom, 2)
+        .confirmationDialog("Steam settings changed", isPresented: $confirmingConflict) {
+            Button("Use My Changes") {
+                model.update(game) { $0 = $0.rebased(on: game.settings, window: model.fixedWindows[id]) }
+                requestSave(play: playAfterSave)
+            }
+            Button("Use Steam Settings", role: .destructive) { model.revert(game) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Steam changed this game’s settings while you were editing. Choose which settings to keep.")
+        }
+        .confirmationDialog(playAfterSave ? "Restart Steam to save and play?" : "Restart Steam to save?",
+                            isPresented: $confirmingRestart) {
+            Button("Restart Steam") { save(approved: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(playAfterSave ? "\(game.name) will open when Steam restarts." : "Steam will quit and reopen to apply your changes.")
+        }
     }
 
-    /// The Wine version fetched from this page, once it is installed and the game is not on it yet.
-    private var arrivedEngine: EngineSpec? {
-        guard let wanted = model.wantedEngines[game.appID], model.gameEngines[game.appID]?.runsOn != wanted,
-              model.engines.contains(where: { $0.spec == wanted && $0.isInstalled }) else { return nil }
-        return wanted
+    private func presenting<T>(_ binding: Binding<T?>) -> Binding<Bool> {
+        Binding(get: { binding.wrappedValue != nil }, set: { if !$0 { binding.wrappedValue = nil } })
     }
 
     private func requestMove(to spec: EngineSpec?) {
-        pendingMove = PendingMove(spec: spec)
-        isConfirmingMove = true
+        let change = model.engine(for: id) != (spec ?? model.engines.first(where: \.isDefault)?.spec ?? .forSetup)
+        move = Move(spec: spec, backup: lastBackup, changesVersion: change,
+                    replaces: change && hasEnvironment && lastBackup != nil)
     }
 
     @ViewBuilder private var notices: some View {
-        if game.isInstalled, !isRunning, let message = model.profileFailure(game.appID) {
-            NoticeRow(symbol: .warning, text: message) {
-                Button("Retry") { model.play(game) }
-                    .disabled(model.isBusy || !model.canPlay(game))
+        if let problem = model.problem {
+            NoticeRow(symbol: .warning, text: problem.explanation) {
+                Button("Open Steam Play") { model.selection = .steamPlay }
+            }
+        } else if let readiness, action == .setup {
+            GameProfileSetupCard(id: id, readiness: readiness)
+        } else if action == .openSteam {
+            Text("Open Steam, then try again.").foregroundStyle(.secondary)
+        } else if action == .retry, let message = model.profileFailure(id) {
+            NoticeRow(symbol: .warning, text: message)
+        } else if action == .retry {
+            Text("Tannin couldn’t confirm the launch. Check Steam before trying again.").foregroundStyle(.secondary)
+        }
+        if let wanted = model.wantedEngines[id], model.gameEngines[id]?.runsOn != wanted,
+           model.engines.contains(where: { $0.spec == wanted && $0.isInstalled }) {
+            NoticeRow(symbol: .info, text: "\(wanted.title) is installed. Use it for this game?") {
+                Button("Not Now") { model.forgetWantedEngine(for: id) }
+                Button("Switch…") { requestMove(to: wanted) }
             }
         }
-        if let arrivedEngine {
-            NoticeRow(symbol: .info, text: "\(arrivedEngine.title) is installed. Switch this game to it?") {
-                Button("Not Now") { model.forgetWantedEngine(for: game.appID) }
-                Button("Switch…") { requestMove(to: arrivedEngine) }
-                    .disabled(model.isBusy)
+        if model.recentlyMoved.contains(id), let engine = model.gameEngines[id], let lastBackup {
+            NoticeRow(symbol: .info, text: "This game now uses \(engine.runsOn.title).") {
+                Button("Restore Backup…") { restore = lastBackup }
             }
         }
-        if model.recentlyMoved.contains(game.appID), let engine = model.gameEngines[game.appID], model.environmentCopies[game.appID] != nil {
-            NoticeRow(symbol: .info, text: "This game now uses \(engine.runsOn.title). Tannin kept a backup of its Windows environment.") {
-                Button("Restore…") { isConfirmingRestore = true }
-                    .disabled(model.isBusy)
-            }
-        }
-        if game.isInstalled, hasEnvironment, !isRunning, savedWindow == nil, model.refusedScreenSize.contains(game.appID) {
-            NoticeRow(symbol: .warning, text: "The game couldn’t use its requested resolution. Try a fixed window.") {
-                Button("Use \(FixedWindow.Size.usual.description)") {
-                    Task { await model.useFixedWindow(.usual, appID: game.appID) }
+        if action != .running, hasEnvironment, edits.window == nil, model.refusedScreenSize.contains(id) {
+            NoticeRow(symbol: .warning, text: "The game couldn’t use its requested resolution.") {
+                Button("Try a Fixed Window") {
+                    size.wrappedValue = .usual
+                    focusWindow = true
                 }
-                .disabled(model.isBusy)
             }
         }
-        if game.isInstalled, !isRunning, !model.d3dMetalIsAdded, model.neededDirect3D12.contains(game.appID) {
-            NoticeRow(symbol: .warning, text: "This game needs Direct3D 12, which only D3DMetal supports.") {
+        if game.isInstalled, action != .running, model.hasRendererEngine, !model.d3dMetalIsAdded, model.neededDirect3D12.contains(id),
+           !model.previewRequestsVulkan(game) {
+            NoticeRow(symbol: .warning, text: "This game needs D3DMetal for Direct3D 12.") {
                 Button("Add D3DMetal…") { model.showD3DMetalSheet() }
-                    .disabled(model.isBusy)
-            }
-        }
-        if game.isInstalled, let problem = model.problem {
-            if problem == .steamUpdated {
-                SteamMovedNotice { isConfirmingRemoval = true }
-            } else {
-                NoticeRow(symbol: problem.isWarning ? .warning : .info, text: problem.explanation) {
-                    switch problem {
-                    case .off:
-                        Button("Add Steam Play…") { model.isShowingSteamPlaySheet = true }
-                            .disabled(model.isBusy)
-                    case .setupIncomplete:
-                        Button("Continue Setup…") { openWindow(id: WindowID.setup) }
-                    case .otherTool, .steamMissing, .steamUpdated:
-                        EmptyView()
-                    }
-                }
+                    .disabled(!model.canChooseD3DMetal)
             }
         }
     }
-
-    // MARK: Settings
 
     private var settings: some View {
         Form {
-            if let readiness, showsCard(readiness) {
-                Section { GameProfileSetupCard(id: game.appID, readiness: readiness) }
+            // An empty leading Section makes a grouped macOS Form draw the next header as a row.
+            // Emit only the notices that have content.
+            notices
+            GameRunsOn(game: game, draft: draft, requestMove: requestMove)
+            if !(edits.settings.layer == .automatic && model.previewRequestsVulkan(game)) {
+                GameRendererSettings(draft: draft, renderer: model.effectiveLayer(game, settings: edits.settings))
             }
-            GameRunsOn(game: game, draft: $draft, requestMove: requestMove)
-            GameRendererSettings(draft: $draft, renderer: effectiveLayer)
             Section {
-                Toggle("Performance Overlay", isOn: $draft.performanceHUD)
-                fixedWindowRow
-                LabeledContent("Launch Options") {
-                    Text(launchOptionsPreview)
-                        .font(.callout.monospaced())
-                        .textSelection(.enabled)
-                        .multilineTextAlignment(.trailing)
+                Toggle("Performance Overlay", isOn: draft.performanceHUD)
+                if game.isInstalled {
+                    Picker(selection: size) {
+                        Text("Off").tag(FixedWindow.Size?.none)
+                        Divider()
+                        ForEach(offeredSizes) { value in Text(value.description).tag(Optional(value)) }
+                    } label: {
+                        Text("Fixed Window")
+                        Text(!hasEnvironment ? "Available after the first launch." : action == .running ?
+                             "Quit the game to change this." : "Run the game in a window of this size.")
+                    }
+                    .focused($focusWindow)
+                    .disabled(!hasEnvironment || action == .running)
                 }
-            } header: {
-                Text("Advanced")
-            } footer: {
-                if !game.isInstalled {
-                    Text("These settings apply once the game is installed.")
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                DisclosureGroup(isExpanded: $showingOptions) {
+                    Text(launchOptionsPreview).font(.callout.monospaced()).textSelection(.enabled)
+                    HStack {
+                        Button("Copy") { copyOptions() }.disabled(launchOptionsPreview == "None")
+                        Button("Show in Steam") { model.showInSteam(game) }
+                    }
+                } label: {
+                    LabeledContent("Launch Options", value: edits.changed ? "Preview" : "")
                 }
+            } header: { Text("Advanced") } footer: {
+                if !game.isInstalled { Text("These settings apply once the game is installed.") }
             }
         }
         .formStyle(.grouped)
+        .disabled(model.isBusy && model.profileSetupID != id)
     }
 
-    // MARK: Fixed window
-
-    /// Shown for an installed game. It can only be set once the game has a Windows environment, which it gets at
-    /// its first start, and not while the game is running.
-    @ViewBuilder private var fixedWindowRow: some View {
-        if game.isInstalled {
-            Picker(selection: $draftWindow) {
-                Text("Off").tag(FixedWindow.Size?.none)
-                Divider()
-                ForEach(offeredSizes) { size in
-                    Text(size.description).tag(FixedWindow.Size?.some(size))
-                }
-            } label: {
-                Text("Fixed Window")
-                Text(fixedWindowCaption)
-            }
-            .disabled(!hasEnvironment || isRunning || model.isBusy)
-        }
-    }
-
-    private var fixedWindowCaption: String {
-        if !hasEnvironment { return "Available after you’ve played the game once." }
-        if isRunning { return "Quit the game to change this." }
-        return "Runs the game in a window of this size. For older games that need a 4:3 display."
-    }
-
-    /// The sizes whose window fits this Mac's screen, and whichever one is set already.
     private var offeredSizes: [FixedWindow.Size] {
-        let room = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1280, height: 720)
-        return FixedWindow.sizes(fittingWidth: room.width, height: room.height, including: draftWindow ?? savedWindow)
-    }
-
-    // MARK: Moving between Wine versions
-
-    private var defaultWine: String { model.engines.first(where: \.isDefault)?.spec.wine ?? EngineSpec.forSetup.wine }
-
-    private var moveTitle: String {
-        let target = pendingMove?.spec?.title ?? "the default, Wine \(defaultWine)"
-        return "Switch \(game.name) to \(target)?"
-    }
-
-    private var restoreTitle: String {
-        guard let copy = model.environmentCopies[game.appID] else { return "Restore the backup?" }
-        return "Restore the backup from \(copy.made.formatted(.dateTime.day().month(.wide).hour().minute()))?"
-    }
-
-    private var restoreMessage: String {
-        guard let copy = model.environmentCopies[game.appID] else { return "" }
-        return "It was made before this game switched from Wine \(copy.fromWine) to \(copy.toWine). Anything the game has saved in its Windows environment since then will be lost. Steam Cloud saves aren’t affected. Steam will quit and reopen."
+        let room = NSScreen.main?.visibleFrame.size ?? .zero
+        return FixedWindow.sizes(fittingWidth: room.width, height: room.height, including: edits.window)
     }
 
     private var launchOptionsPreview: String {
-        let options = draft.settings.launchOptions(merging: game.launchOptions, engine: model.engine(for: game.appID))
-        return options.isEmpty ? "None" : options
+        let changes = model.saving(game)
+        let text = changes.original == changes.settings ? game.launchOptions :
+            changes.settings.launchOptions(merging: game.launchOptions, engine: model.engine(for: id))
+        return text.isEmpty ? "None" : text
     }
 
-    // MARK: Toolbar
+    private func copyOptions() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(launchOptionsPreview, forType: .string)
+    }
 
-    private var playButton: some View {
-        Button("Play", systemImage: "play.fill") { model.play(game) }
-            .labelStyle(.titleAndIcon)
-            .disabled(!model.canPlay(game))
-            .help(model.canPlay(game) ? "Start this game in Steam" : "This game can’t be started right now")
+    @ViewBuilder private var mainAction: some View {
+        switch action {
+        case .running: Button("Show in Steam") { model.showInSteam(game) }
+        case .starting, .checking: ProgressView().controlSize(.small).tint(.white).accessibilityLabel(action.status)
+        case .blocked, .setup: EmptyView()
+        case .install: Button("Install in Steam", systemImage: "arrow.down.circle") { model.install(game) }
+        case .installing: Button("View Downloads") { model.showDownloads() }
+        case .saveAndPlay: Button("Save and Play", systemImage: "play.fill") { requestSave(play: true) }
+        case .play: Button("Play", systemImage: "play.fill") { model.play(game) }
+        case .retry: Button("Try Again", systemImage: "arrow.clockwise") { model.play(game) }
+        case .openSteam: Button("Open Steam") { model.openSteam() }
+        }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        // With no title in the toolbar, this keeps the buttons at the trailing edge.
         ToolbarSpacer(.flexible)
-        if readiness == nil {
-            ToolbarItem(placement: .primaryAction) {
-                if game.isInstalled {
-                    playButton.buttonStyle(.glassProminent)
-                } else {
-                    Button("Install in Steam", systemImage: "arrow.down.circle") { model.install(game) }
-                        .labelStyle(.titleAndIcon)
-                        .buttonStyle(.glassProminent)
-                        .disabled(model.problem != nil)
-                        .help("Open Steam’s install window for this game")
-                }
-            }
-        }
         ToolbarItem(placement: .primaryAction) {
             Menu("More", systemImage: "ellipsis") {
-                if let readiness {
-                    Button(readiness == .off ? "Use Game Profile" : "Use Default") {
-                        model.chooseProfile(readiness == .off, for: game.appID)
-                    }
-                    .disabled(model.isBusy || readiness == .recover || readiness == .reopen)
-                    Divider()
-                }
                 Button("Show in Steam") { model.showInSteam(game) }
                 if let folder = game.installFolder {
-                    Button("Show Game Files in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([folder])
-                    }
+                    Button("Show Game Files in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
                 }
-                if model.environmentCopies[game.appID] != nil {
+                if let lastBackup {
                     Divider()
-                    Button("Restore Windows Environment…") { isConfirmingRestore = true }
-                        .disabled(model.isBusy)
+                    Button("Restore Windows Environment…") { restore = lastBackup }
+                        .disabled(model.isBusy || action == .running)
                 }
                 Divider()
-                Button("Copy Launch Options") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(launchOptionsPreview == "None" ? "" : launchOptionsPreview, forType: .string)
-                }
+                Button("Copy Launch Options") { copyOptions() }.disabled(launchOptionsPreview == "None")
             }
         }
     }
 
-    // MARK: Actions
-
-    private func requestSave() {
-        // Steam only has to quit when something kept in Steam changed.
-        if model.savingNeedsSteamClosed(draft.settings, game: game) {
-            isConfirmingQuit = true
-        } else {
-            save()
-        }
+    private func requestSave(play: Bool) {
+        playAfterSave = play
+        if edits.conflicts(with: game.settings, window: model.fixedWindows[id]) { confirmingConflict = true }
+        else if model.needsRestart(game) { confirmingRestart = true }
+        else { save(approved: false) }
     }
 
-    private func save() {
-        let settings = draft.settings
-        let window = draftWindow
-        Task { await model.save(settings, fixedWindow: window, appID: game.appID) }
+    private func save(approved: Bool) {
+        let play = playAfterSave
+        Task { await model.save(game, launch: play, restartApproved: approved) }
     }
 }

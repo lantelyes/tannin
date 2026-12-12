@@ -11,7 +11,7 @@ struct SteamMovedNotice: View {
     private static let off = "A Steam update turned Steam Play off."
 
     var body: some View {
-        NoticeRow(symbol: .warning, text: text) {
+        NoticeRow(symbol: .warning, text: text, standalone: true) {
             if !updates.canUpdate {
                 Button("Show Logs") { model.selection = .logs }
                 Button("Remove Steam Play…", action: remove)

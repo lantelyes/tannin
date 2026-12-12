@@ -4,11 +4,13 @@ import Foundation
 public enum EnvironmentCopyError: Error, CustomStringConvertible {
     case noEnvironment
     case noCopy
+    case damagedCopy
 
     public var description: String {
         switch self {
         case .noEnvironment: return "This game doesn’t have a Windows environment yet. Steam creates one the first time you play it."
         case .noCopy: return "There’s no backup of this game’s Windows environment to restore."
+        case .damagedCopy: return "Tannin couldn’t read the existing backup. It hasn’t been replaced."
         }
     }
 }
@@ -79,6 +81,7 @@ public struct EnvironmentCopy: Sendable {
         try encoder.encode(info).write(to: fresh.appending(path: "copy.json"), options: .atomic)
         let destination = folder(appID)
         if fm.fileExists(atPath: destination.path) {
+            guard self.info(appID: appID) != nil else { throw EnvironmentCopyError.damagedCopy }
             guard renameatx_np(AT_FDCWD, fresh.path, AT_FDCWD, destination.path, UInt32(RENAME_SWAP)) == 0
             else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         } else {
@@ -91,16 +94,34 @@ public struct EnvironmentCopy: Sendable {
     /// The copy itself is kept.
     public func restore(appID: String) throws {
         let fm = FileManager.default
-        guard fm.fileExists(atPath: copy(appID).path) else { throw EnvironmentCopyError.noCopy }
+        guard fm.fileExists(atPath: copy(appID).appending(path: "pfx").path) else { throw EnvironmentCopyError.noCopy }
         let library = SteamInstall(paths: paths).libraries().first {
             fm.fileExists(atPath: $0.appending(path: "steamapps/compatdata/\(appID)").path)
         } ?? paths.steamData
         let place = library.appending(path: "steamapps/compatdata/\(appID)")
-        let fresh = place.deletingLastPathComponent().appending(path: ".restore-\(appID)-\(UUID().uuidString)")
+        let fresh = place.deletingLastPathComponent().appending(path: "Tannin-\(appID)-\(UUID().uuidString)")
         try fm.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var stagedOnly = true
+        defer { if stagedOnly { try? fm.removeItem(at: fresh) } }
         try Shell.check("/bin/cp", ["-c", "-R", copy(appID).path, fresh.path])
-        if fm.fileExists(atPath: place.path) { try fm.trashItem(at: place, resultingItemURL: nil) }
-        try fm.moveItem(at: fresh, to: place)
+        guard fm.fileExists(atPath: place.path) else {
+            try fm.moveItem(at: fresh, to: place)
+            return
+        }
+        // An interrupted restore must never leave the current environment missing.
+        func swap() throws {
+            guard renameatx_np(AT_FDCWD, fresh.path, AT_FDCWD, place.path, UInt32(RENAME_SWAP)) == 0
+            else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        }
+        try swap()
+        stagedOnly = false
+        do {
+            try fm.trashItem(at: fresh, resultingItemURL: nil)
+        } catch {
+            try swap()
+            stagedOnly = true
+            throw error
+        }
     }
 
     public func remove(appID: String) throws {
@@ -188,13 +209,13 @@ public struct GameMove: Sendable {
         guard let info = copies.info(appID: appID) else { throw EnvironmentCopyError.noCopy }
         guard !steamIsRunning() else { throw SteamConfigError.steamRunning }
         let store = EngineStore(paths: paths)
-        try copies.restore(appID: appID)
-        // Back to the engine the copy belongs to, when that engine is still here.
-        if let engine = EngineSpec.all.first(where: { $0.wine == info.fromWine }), store.isInstalled(engine) {
-            try ProfileSteamTool(store: GameProfileStore(paths: paths)).selectEngine(engine == store.defaultEngine() ? nil : engine, effective: engine, for: appID, config: config)
-            let existing = config.launchOptions(appID: appID) ?? ""
-            let rewritten = GameSettings(parsing: existing).launchOptions(merging: existing, engine: engine)
-            if rewritten != existing { try config.setLaunchOptions(appID: appID, rewritten) }
+        guard let engine = EngineSpec.all.first(where: { $0.wine == info.fromWine }), store.isInstalled(engine) else {
+            throw EngineStoreError.notInstalled("Wine \(info.fromWine)")
         }
+        try copies.restore(appID: appID)
+        try ProfileSteamTool(store: GameProfileStore(paths: paths)).selectEngine(engine == store.defaultEngine() ? nil : engine, effective: engine, for: appID, config: config)
+        let existing = config.launchOptions(appID: appID) ?? ""
+        let rewritten = GameSettings(parsing: existing).launchOptions(merging: existing, engine: engine)
+        if rewritten != existing { try config.setLaunchOptions(appID: appID, rewritten) }
     }
 }

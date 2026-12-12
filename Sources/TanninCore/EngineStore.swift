@@ -5,6 +5,8 @@ public enum EngineStoreError: Error, CustomStringConvertible {
     case isTheOnlyOne
     case notInstalled(String)
     case gameRunning
+    case reviewChanged
+    case profileRequired(String)
 
     public var description: String {
         switch self {
@@ -12,6 +14,8 @@ public enum EngineStoreError: Error, CustomStringConvertible {
         case .isTheOnlyOne: return "You can’t remove the only Wine version."
         case let .notInstalled(name): return "\(name) isn’t installed."
         case .gameRunning: return "Quit the Windows game that’s running, then try again."
+        case .reviewChanged: return "The installation changed. Review the changes again before continuing."
+        case let .profileRequired(name): return "A game profile requires \(name). Choose Default for that game before removing this version."
         }
     }
 }
@@ -105,25 +109,41 @@ public struct EngineStore: Sendable {
     /// Adds D3DMetal from the user's own copy of Apple's Game Porting Toolkit, after checking Apple's
     /// signature, and puts it to use in every installed engine. A version that was there before is replaced.
     @discardableResult
-    public func addD3DMetal(from source: URL) throws -> GPTK.Imported {
-        guard !gameIsRunning() else { throw EngineStoreError.gameRunning }
-        let toolkit = try GPTK(paths: paths).importToolkit(from: source)
-        try adopt(toolkit)
-        return toolkit
+    public func addD3DMetal(from source: URL, review: RendererReview? = nil) throws -> GPTK.Imported {
+        let targets = installed()
+        if let review {
+            guard !targets.isEmpty, review.source == source, review.engines == targets,
+                  review.installed == d3dMetal()?.version
+            else { throw EngineStoreError.reviewChanged }
+        }
+        return try changingRenderer {
+            let toolkit = try GPTK(paths: paths).importToolkit(from: source, expectedVersion: review?.proposed)
+            guard installed() == targets else { throw EngineStoreError.reviewChanged }
+            guard !gameIsRunning() else { throw EngineStoreError.gameRunning }
+            try GameActivity.current(paths: paths).requireIdle()
+            try adopt(toolkit)
+            return toolkit
+        }
     }
 
     /// Makes an imported version the only one, in use by every installed engine.
     func adopt(_ toolkit: GPTK.Imported) throws {
-        try GPTK(paths: paths).retireOthers(keeping: toolkit, disposal: disposal)
         try linkToolkit(toolkit)
+        try GPTK(paths: paths).retireOthers(keeping: toolkit, disposal: disposal)
     }
 
     /// Takes D3DMetal out of every engine and gets rid of Tannin's copy. Games then run on DXMT. No game's own
     /// choice is rewritten, so Steam can stay open.
-    public func removeD3DMetal() throws {
-        guard !gameIsRunning() else { throw EngineStoreError.gameRunning }
-        try unlinkToolkit()
-        try GPTK(paths: paths).removeAll(disposal: disposal)
+    public func removeD3DMetal(review: RendererInventory.Removal? = nil) throws {
+        try changingRenderer {
+            if let review {
+                guard review.engines == installed(),
+                      review.version == D3DMetalLink(paths: paths, spec: main()).linkedVersion()
+                else { throw EngineStoreError.reviewChanged }
+            }
+            try unlinkToolkit()
+            try GPTK(paths: paths).removeAll(disposal: disposal)
+        }
     }
 
     public func makeDefault(_ spec: EngineSpec) throws {

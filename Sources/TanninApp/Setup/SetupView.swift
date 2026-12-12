@@ -20,9 +20,19 @@ struct SetupView: View {
             VStack(spacing: 0) {
                 SetupCoverBand(pictures: model.setupArt)
                 header(phase)
-                SetupAction(phase: phase, isAddingSteamPlay: $isAddingSteamPlay, finish: showMyGames)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.horizontal, 30)
+                Group {
+                    if model.showGameWaitNotice {
+                        HStack {
+                            ProgressView().controlSize(.small)
+                            Text("Quit your game to continue setup.")
+                            Button("Cancel", role: .cancel) { model.waitCancelled = true }
+                        }
+                    } else {
+                        SetupAction(phase: phase, isAddingSteamPlay: $isAddingSteamPlay, finish: showMyGames)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 30)
             }
             .frame(height: Self.bandHeight)
 
@@ -79,37 +89,52 @@ struct SetupView: View {
 
     private func title(_ phase: SetupPhase) -> String {
         switch phase {
-        case .done:
-            gameCount == 0 ? "Steam can now install Windows games" : "Steam can now install your Windows games"
-        case .readyForSteamPlay, .foreignTool, .addingSteamPlay, .steamPlayRefused, .steamPlayFailed:
-            "Almost there"
-        case .checking, .steamMissing, .before, .working, .paused, .failed:
-            switch gameCount {
-            case 0: "Set Up Tannin"
-            case 1: "1 of your Steam games is Windows-only"
-            default: "\(gameCount) of your Steam games are Windows-only"
+        case .done: "Setup complete"
+        case .readyForSteamPlay: "Finish setting up Steam Play"
+        case .foreignTool: "Another tool changed Steam"
+        case .addingSteamPlay: "Finishing setup…"
+        case .steamPlayRefused: "Allow Tannin to change Steam"
+        case .steamPlayFailed: "Steam Play couldn’t be enabled"
+        case .registrationFailed: "Game profiles need to be registered"
+        case .reopenFailed: "Steam didn’t reopen"
+        case .paused: "Download paused"
+        case .failed: "Setup stopped"
+        case .working(let work):
+            switch work.stage {
+            case .rosetta: "Installing Rosetta"
+            case .engineDownload: "Downloading Wine \(EngineSpec.forSetup.wine)"
+            case .engineUnpack: "Installing Wine"
+            case .bridgePrepare: "Preparing the Steam bridge"
+            case .bridgeDownload: "Downloading the Steam bridge"
+            case .bridgeBuild: "Installing the Steam bridge"
             }
+        case .checking, .steamMissing, .before: "Play Windows games on your Mac"
         }
     }
 
     private func lead(_ phase: SetupPhase) -> String {
         switch phase {
         case .done:
-            let games = gameCount == 0
-                ? "Windows games in your Steam library now have an Install button, like any Mac game."
-                : "Find them in your Steam library and click Install, like any Mac game."
-            return model.d3dMetalIsAdded
-                ? games
-                : games + " Direct3D 12 games also need Apple’s D3DMetal, which you can add in Engines & Renderers."
-        case .readyForSteamPlay, .foreignTool, .addingSteamPlay, .steamPlayRefused, .steamPlayFailed:
-            return "Wine and the Steam bridge are installed. The last step adds Steam Play to Steam."
-        case .checking, .steamMissing, .before, .working, .paused, .failed:
-            let what = switch gameCount {
-            case 0: "Tannin lets you install and play Windows games from Steam on your Mac."
-            case 1: "Tannin lets you install and play it from Steam on your Mac."
-            default: "Tannin lets you install and play them from Steam on your Mac."
+            return model.setupDestination.caption
+        case .readyForSteamPlay:
+            return "Wine and the Steam bridge are installed."
+        case .steamPlayRefused:
+            return "In System Settings, open Privacy & Security → App Management and turn on Tannin. Then return here and try again."
+        case .steamPlayFailed(let message), .registrationFailed(let message):
+            return message
+        case .reopenFailed:
+            return "Steam Play is installed. Open Steam to finish setup."
+        case .foreignTool:
+            return "Tannin won’t replace another tool. Undo the change in the other app, then check again."
+        case .working(let work), .paused(let work):
+            return work.downloadStep.map { "Download \($0) of 2" } ?? ""
+        case .before:
+            switch gameCount {
+            case 0: return "Tannin lets you install Windows games from Steam."
+            case 1: return "One game in your Steam library is Windows-only."
+            default: return "\(gameCount) games in your Steam library are Windows-only."
             }
-            return "\(what) Setup downloads about \(Setup.downloadBytes.roundedMegabytes) and asks before it changes Steam."
+        case .failed, .addingSteamPlay, .checking, .steamMissing: return ""
         }
     }
 
@@ -128,7 +153,7 @@ struct SetupView: View {
             .accessibilityValue(isShowingDetails ? "Open" : "Closed")
 
             Spacer()
-            corner(phase)
+            if !model.showGameWaitNotice { corner(phase) }
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
@@ -141,7 +166,7 @@ struct SetupView: View {
         case let .working(work):
             Button("Pause") { model.pauseDownloads() }
                 .disabled(!work.canPause)
-        case .readyForSteamPlay, .foreignTool, .steamPlayRefused, .steamPlayFailed:
+        case .readyForSteamPlay, .foreignTool, .steamPlayRefused, .steamPlayFailed, .registrationFailed, .reopenFailed:
             Button("Not Now", action: showMainWindow)
         case .addingSteamPlay:
             EmptyView()

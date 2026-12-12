@@ -16,7 +16,18 @@ struct RootView: View {
             detail
         }
         .frame(minWidth: 780, minHeight: 520)
-        .searchable(text: $model.search, placement: .sidebar, prompt: "Search")
+        .searchable(text: $model.search, placement: .sidebar, prompt: "Search games")
+        .safeAreaInset(edge: .bottom) {
+            if model.showGameWaitNotice {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text(model.gameWaitDescription).lineLimit(2)
+                    Spacer()
+                    Button("Cancel") { model.waitCancelled = true }
+                }
+                .padding().background(.bar)
+            }
+        }
         .task {
             if let folder = Snapshotter.outputFolder {
                 await Snapshotter.run(model: model, updates: updates, into: folder,

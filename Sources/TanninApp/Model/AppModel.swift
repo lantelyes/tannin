@@ -10,6 +10,7 @@ final class AppModel {
     private(set) var library = Library.empty
     private(set) var logLines: [LogLine] = []
     private(set) var setup: [Setup.Step: Setup.State] = [:]
+    private(set) var setupDownloadBytes: [Setup.Step: Int64] = [:]
     /// The setup step that is running or paused, if any.
     private(set) var setupProgress: SetupProgress?
     /// The setup step that stopped, shown in the setup window where its progress was.
@@ -25,7 +26,7 @@ final class AppModel {
     private(set) var upkeep: [Upkeep.Item] = []
     private(set) var upkeepProgress: UpkeepProgress?
     /// The download "Update Steam Play" is on, while it is downloading.
-    private(set) var upkeepDownload: DownloadProgress?
+    private(set) var upkeepTransfer = UpkeepTransfer()
     /// What "Update Steam Play" still has to download.
     private(set) var upkeepDownloadBytes: Int64 = 0
     /// Which graphics layer each installed game last ran on, where its log says.
@@ -53,13 +54,13 @@ final class AppModel {
     private(set) var fixedWindows: [String: FixedWindow.Size] = [:]
     /// Games that have a Windows environment, which is where a fixed window is kept.
     private(set) var gamesWithEnvironment: Set<String> = []
-    private(set) var runningGames: Set<String> = []
+    var runningGames: Set<String> = []
     /// Games whose last start was refused the screen size they asked for.
     private(set) var refusedScreenSize: Set<String> = []
     /// Games whose last start asked for Direct3D 12 while D3DMetal was not on the Mac, and drew nothing.
     private(set) var neededDirect3D12: Set<String> = []
     /// A plain description of the action in progress, or nil.
-    private(set) var activity: String?
+    var activity: String?
     private(set) var errorMessage: String?
     /// What could not be done, as the alert's title. The reason is `errorMessage`.
     private(set) var errorTitle = ""
@@ -72,8 +73,14 @@ final class AppModel {
     var search = ""
     var isShowingSteamPlaySheet = false
     /// The Add D3DMetal sheet, opened from the Engines & Renderers page or from a game's Renderer pop-up.
-    var isShowingD3DMetalSheet = false
+    var isShowingD3DMetalSheet = false {
+        didSet {
+            if !isShowingD3DMetalSheet { rendererSelection.invalidate() }
+        }
+    }
+    private(set) var rendererSelection = RendererSelection()
     private(set) var d3dMetalAdd = D3DMetalAdd.idle
+    private(set) var rendererReview: RendererReview?
     /// The Wine version a game's page asked for and that game has not moved to yet. Forgotten when the app quits;
     /// the engine itself stays, in the list of engines.
     private(set) var wantedEngines: [String: EngineSpec] = [:]
@@ -85,6 +92,22 @@ final class AppModel {
     private(set) var setupIsFirstRun: Bool
 
     private let paths = Paths.app
+    struct DraftKey: Hashable {
+        let account: URL?
+        let id: String
+    }
+    var account: URL?
+    var drafts: [DraftKey: GameEdits] = [:]
+    var launches = LaunchRequests()
+    var handoffFailures = Set<String>()
+    var launchTimeouts = Set<String>()
+    var pendingInstalls = Set<String>()
+    var waitingForGames = false
+    var showGameWaitNotice = false
+    var waitCancelled = false
+    var vulkanRequests = Set<String>()
+    var fixtureActive: Bool { isShowingFixture }
+    private var refreshRevision = RefreshRevision()
     private var libraryFingerprint: String?
     private var cancellation: Cancellation?
     /// Set while showing made-up data for screenshots, so nothing replaces it.
@@ -110,7 +133,7 @@ final class AppModel {
     }
 
     var isBusy: Bool {
-        activity != nil || (setupProgress != nil && setupProgress?.isPaused == false)
+        waitingForGames || !launches.isEmpty || activity != nil || (setupProgress != nil && setupProgress?.isPaused == false)
             || (engineProgress != nil && engineProgress?.isPaused == false)
     }
 
@@ -124,7 +147,13 @@ final class AppModel {
 
     /// The one moment the setup window is in.
     var setupPhase: SetupPhase {
-        SetupPhase(states: setup, progress: setupProgress, failure: setupFailure, steamPlay: steamPlayAdd)
+        let phase = SetupPhase(states: setup, progress: setupProgress, failure: setupFailure, steamPlay: steamPlayAdd,
+                               remaining: setupDownloadBytes)
+        // An interrupted registration can outlive the window or even the process.
+        if phase == .done, upkeep.contains(.gameProfiles) {
+            return .registrationFailed("Finish setup to make game profiles available in Steam.")
+        }
+        return phase
     }
 
     /// The longest side of a setup cover as it is kept in memory: three times its height on screen.
@@ -161,15 +190,16 @@ final class AppModel {
         await load.value
     }
 
-    func canPlay(_ game: LibraryGame) -> Bool {
-        guard game.install == .installed, status != nil, problem == nil, profileSetupID != game.appID else { return false }
-        return profileReadiness[game.appID]?.needsSetup != true
-    }
-
     // MARK: Reading
 
     func refresh() async {
-        guard !isShowingFixture else { return }
+        _ = await refreshIfCurrent()
+    }
+
+    /// Callers that verify a change must know whether this scan was actually accepted.
+    func refreshIfCurrent() async -> Bool {
+        let generation = refreshRevision.advance()
+        guard !isShowingFixture else { return false }
         let paths = paths
         let known = libraryFingerprint
         let installed = library.installed
@@ -207,18 +237,20 @@ final class AppModel {
             // Only D3DMetal has Direct3D 12; with it on the Mac there is nothing to say.
             let d3dMetalIsAdded = D3DMetalLink(paths: paths, spec: store.main()).linkedVersion() != nil
             let neededDirect3D12 = d3dMetalIsAdded ? [] : Set(games.filter { GameLogSigns.neededDirect3D12(appID: $0, paths: paths) })
-            for appID in games where window.hasEnvironment(appID: appID) {
+            for appID in games {
+                if window.isRunning(appID: appID) { running.insert(appID) }
+                guard window.hasEnvironment(appID: appID) else { continue }
                 withEnvironment.insert(appID)
                 fixedWindows[appID] = window.size(appID: appID)
-                if window.isRunning(appID: appID) { running.insert(appID) }
                 if GameLogSigns.refusedScreenSize(appID: appID, paths: paths) { refused.insert(appID) }
             }
+            let assignments = fallback.map { WineImpact.gameIDs(paths: paths, games: games, pins: pins, fallback: $0) } ?? [:]
             var sizes = knownSizes
             let rows = EngineSpec.all.map { spec in
                 let isInstalled = store.isInstalled(spec)
                 if isInstalled, sizes[spec.id] == nil { sizes[spec.id] = store.sizeOnDisk(spec) }
                 return EngineRow(spec: spec, isInstalled: isInstalled, isDefault: spec == fallback,
-                                 games: games.filter { gameEngines[$0]?.runsOn == spec }, size: isInstalled ? sizes[spec.id] : nil)
+                                 games: assignments[spec] ?? [], size: isInstalled ? sizes[spec.id] : nil)
             }
             return (
                 status: StatusReader(paths: paths).read(),
@@ -227,6 +259,13 @@ final class AppModel {
                 engines: rows,
                 engineSizes: sizes,
                 gameEngines: gameEngines,
+                account: SteamConfig(paths: paths).settingsFile,
+                vulkan: Set((library?.installed ?? installed).compactMap { game -> String? in
+                    guard GameProfileStore(paths: paths).hasProfile(game.appID),
+                          ProfileRuntime.requestsVulkan(game.appID, options: game.launchOptions,
+                                                        install: game.installFolder, paths: paths) else { return nil }
+                    return game.appID
+                }),
                 profiles: ProfileSetup(store: GameProfileStore(paths: paths)).inspect(games),
                 copies: copies,
                 fixedWindows: fixedWindows,
@@ -236,13 +275,16 @@ final class AppModel {
                 neededDirect3D12: neededDirect3D12,
                 logLines: LogReader(paths: paths).recentLines(),
                 setup: Setup(paths: paths).states(),
+                setupBytes: Setup(paths: paths).remainingDownloadBytes(),
                 upkeep: Upkeep(paths: paths).plan(),
                 upkeepBytes: Upkeep(paths: paths).steamPlayDownloadBytes(),
                 usage: usage,
                 engineSize: needsEngineSize ? Engine(paths: paths, spec: store.main()).sizeOnDisk() : nil
             )
         }.value
-        guard !isShowingFixture else { return }
+        guard !isShowingFixture, refreshRevision.accepts(generation, cancelled: Task.isCancelled) else { return false }
+        if account != snapshot.account { account = snapshot.account }
+        if vulkanRequests != snapshot.vulkan { vulkanRequests = snapshot.vulkan }
         // Only assign what changed, so views that read the rest are left alone.
         if status != snapshot.status { status = snapshot.status }
         if let fresh = snapshot.library {
@@ -252,6 +294,7 @@ final class AppModel {
         if logLines != snapshot.logLines { logLines = snapshot.logLines }
         let states = Dictionary(uniqueKeysWithValues: snapshot.setup.map { ($0.step, $0.state) })
         if setup != states { setup = states }
+        if setupDownloadBytes != snapshot.setupBytes { setupDownloadBytes = snapshot.setupBytes }
         if upkeep != snapshot.upkeep { upkeep = snapshot.upkeep }
         if upkeepDownloadBytes != snapshot.upkeepBytes { upkeepDownloadBytes = snapshot.upkeepBytes }
         if layerUsage != snapshot.usage { layerUsage = snapshot.usage }
@@ -266,7 +309,11 @@ final class AppModel {
         if runningGames != snapshot.running { runningGames = snapshot.running }
         if refusedScreenSize != snapshot.refused { refusedScreenSize = snapshot.refused }
         if neededDirect3D12 != snapshot.neededDirect3D12 { neededDirect3D12 = snapshot.neededDirect3D12 }
+        launchTimeouts.subtract(snapshot.running)
+        handoffFailures.subtract(snapshot.running)
+        pendingInstalls.subtract(self.library.installed.map(\.appID))
         reconcileSelection()
+        return true
     }
 
     private func keepRefreshing() async {
@@ -286,11 +333,18 @@ final class AppModel {
     /// Replaces everything shown with prepared data. Used only to take screenshots of states this Mac is not in.
     func show(_ fixture: Fixture) {
         isShowingFixture = true
+        drafts.removeAll()
+        launchTimeouts.removeAll()
+        handoffFailures.removeAll()
+        launches = LaunchRequests()
+        search = ""
+        vulkanRequests = ["1174180"]
         status = fixture.status
         library = fixture.library
         setupArt = fixture.isWaitingForSetupArt ? nil : Self.setupArtOnThisMac(.live)
         logLines = fixture.logLines
         setup = fixture.setup
+        setupDownloadBytes = [:]
         setupProgress = fixture.setupProgress
         setupFailure = fixture.setupFailure
         steamPlayAdd = fixture.steamPlayAdd
@@ -299,10 +353,22 @@ final class AppModel {
         isShowingSteamPlaySheet = fixture.isShowingSteamPlaySheet
         isShowingD3DMetalSheet = fixture.d3dMetalAdd != nil
         d3dMetalAdd = fixture.d3dMetalAdd ?? .idle
+        rendererReview = fixture.rendererReview
         wantedEngines = fixture.wantedEngines
         upkeep = fixture.upkeep
         upkeepProgress = fixture.upkeepProgress
-        upkeepDownload = fixture.upkeepDownload
+        if case .working = upkeepProgress {
+            activity = "Updating Steam Play"
+        } else {
+            activity = fixture.preview == .saving ? "Saving changes" : nil
+        }
+        upkeepTransfer = UpkeepTransfer()
+        if let download = fixture.upkeepDownload {
+            let attempt = upkeepTransfer.begin()
+            let engine = EngineSpec.all.first { $0.pin.name == download.name }
+            let pins = [Pins.notProton] + (engine.map { [$0.pin] } ?? [])
+            upkeepTransfer.record(.file(download, UpkeepDownloads(pins: pins)), for: attempt)
+        }
         upkeepDownloadBytes = fixture.upkeepDownloadBytes
         layerUsage = fixture.layerUsage
         engineSize = 1_300_000_000
@@ -321,11 +387,36 @@ final class AppModel {
         runningGames = fixture.runningGames
         refusedScreenSize = fixture.refusedScreenSize
         neededDirect3D12 = fixture.neededDirect3D12
+        isReviewingReport = fixture.preview == .report
+        waitingForGames = fixture.preview == .waiting
+        showGameWaitNotice = waitingForGames && !isShowingD3DMetalSheet
+        previewImpact = fixture.wineReview
+        previewExpanded = fixture.expandedReview
+        if case let .game(id) = selection, let chosen = library.game(id) {
+            switch fixture.preview {
+            case .draft: update(chosen) { $0.settings.frameCap = 30 }
+            case .starting: _ = launches.begin(id)
+            case .failed: launchTimeouts.insert(id)
+            case .noSteamResponse: handoffFailures.insert(id)
+            case .search: search = "Silent"
+            case .noResults: search = "Silentt"
+            default: break
+            }
+        }
     }
 
     /// Goes back to what is really on this Mac.
     func showLiveData() async {
         isShowingFixture = false
+        activity = nil
+        drafts = [:]
+        launches = LaunchRequests()
+        isReviewingReport = false
+        showGameWaitNotice = false
+        waitingForGames = false
+        previewImpact = nil
+        previewExpanded = false
+        search = ""
         setupArt = Self.setupArtOnThisMac(paths)
         libraryFingerprint = nil
         setupProgress = nil
@@ -351,7 +442,7 @@ final class AppModel {
 
     // MARK: Changing things
 
-    private func fail(_ error: any Error, title: String) {
+    func fail(_ error: any Error, title: String) {
         errorTitle = title
         errorMessage = String(describing: error)
         let setupIsInFront = NSApp.keyWindow?.identifier?.rawValue.hasPrefix(WindowID.setup) ?? false
@@ -377,20 +468,30 @@ final class AppModel {
 
     func setUpdateFreeze(_ on: Bool) async {
         let paths = paths
-        await perform(on ? "Freezing Steam updates" : "Allowing Steam updates",
-                      failure: on ? "Tannin couldn’t freeze Steam updates" : "Tannin couldn’t turn Steam updates back on") {
-            try UpdateFreeze(paths: paths).set(on)
+        await perform(on ? "Pausing Steam updates" : "Resuming Steam updates",
+                      failure: "Tannin couldn’t change Steam’s update settings") {
+            let preference = UpdateFreeze(paths: paths)
+            try preference.set(on)
+            guard preference.isOn == on else { throw CocoaError(.fileWriteUnknown) }
         }
     }
 
     func hasProfile(_ id: String) -> Bool { GameProfileStore(paths: paths).hasProfile(id) }
-    func profileFailure(_ id: String) -> String? { GameProfileStore(paths: paths).failureMessage(for: id) }
+    func profileFailure(_ id: String) -> String? { !isShowingFixture && profileReadiness[id] == .ready ? GameProfileStore(paths: paths).failureMessage(for: id) : nil }
     func profileEnabled(_ id: String) -> Bool { GameProfileStore(paths: paths).isEnabled(id) }
     func chooseProfile(_ enabled: Bool, for id: String) {
-        guard !isBusy else { return }
+        guard !isBusy, !fixtureActive else { return }
         do {
             let store = GameProfileStore(paths: paths)
             try store.setEnabled(enabled, for: id)
+            // Invalidate a scan begun before this choice, including its old renderer caption.
+            refreshRevision.advance()
+            if enabled, let game = library.game(id),
+               ProfileRuntime.requestsVulkan(id, options: game.launchOptions, install: game.installFolder, paths: paths) {
+                vulkanRequests.insert(id)
+            } else {
+                vulkanRequests.remove(id)
+            }
             profileReadiness[id] = ProfileSetup(store: store).inspect([id])[id]
             profileIssues[id] = nil
         }
@@ -417,8 +518,9 @@ final class AppModel {
         return profileIssues[id] == nil ? "Needs setup" : "Setup paused"
     }
 
-    func setUpProfile(_ id: String) async {
+    func setUpProfile(_ id: String, reviewedBackup: EnvironmentCopy.Info? = nil) async {
         guard !isBusy, !isShowingFixture, library.installed.contains(where: { $0.appID == id }) else { return }
+        guard await waitForGames() else { return }
         let paths = paths
         profileSetupID = id
         let updating = profileReadiness[id] == .update
@@ -440,7 +542,7 @@ final class AppModel {
                 }
             }
             try await Task.detached {
-                try ProfileSetup(store: GameProfileStore(paths: paths)).run(id, context: context, stage: report)
+                try ProfileSetup(store: GameProfileStore(paths: paths)).run(id, context: context, reviewedBackup: reviewedBackup, stage: report)
             }.value
         } catch {
             if error is DownloadError || (error is Cancelled && profileDownload != nil) {
@@ -459,114 +561,146 @@ final class AppModel {
     }
 
     func addSteamPlay() async {
-        let paths = paths
-        await perform("Adding Steam Play to Steam", failure: "Tannin couldn’t add Steam Play") {
-            try SteamAddon(paths: paths).enable()
-            try ProfileSteamTool.installCatalog(store: GameProfileStore(paths: paths))
-            try? SteamLauncher(paths: paths).openSteam()
-        }
+        selection = .steamPlay
+        await addSteamPlayFromSetup()
     }
 
-    /// The same step from the setup window, where a refusal or a failure is shown in the window, not in an alert.
+    /// On retry, never modify Steam again just to register the catalog or open the client.
     func addSteamPlayFromSetup() async {
         guard !isBusy else { return }
-        let paths = paths
-        activity = "Adding Steam Play to Steam"
-        steamPlayAdd = .adding
-        do {
-            try await Task.detached {
-                try SteamAddon(paths: paths).enable()
-                try ProfileSteamTool.installCatalog(store: GameProfileStore(paths: paths))
-                try? SteamLauncher(paths: paths).openSteam()
-            }.value
-            activity = nil
-            // What is on the Mac is read first, so the window goes from "adding" straight to its last screen.
-            await refresh()
-            steamPlayAdd = .idle
-        } catch {
-            activity = nil
-            await refresh()
-            steamPlayAdd = SteamPlayAdd(error)
+        let resume: SteamPlayAdd
+        if case let .registrationFailed(message) = setupPhase {
+            resume = .registrationFailed(message)
+        } else {
+            resume = status?.steamPlay == .on ? steamPlayAdd : .idle
         }
+        if resume != .reopenFailed {
+            guard await waitForGames() else { return }
+        }
+        let paths = paths
+        activity = resume == .reopenFailed ? "Opening Steam" : "Finishing setup"
+        steamPlayAdd = .adding
+        let result = await Task.detached {
+            let addon = SteamAddon(paths: paths)
+            let steam = SteamInstall(paths: paths)
+            return resume.finish {
+                try addon.enable()
+            } register: {
+                guard addon.state() == .on else { throw SteamAddonError.kitMissing }
+                if steam.isRunning() { try addon.stopSteam() }
+                try GameActivity.current(paths: paths).requireIdle()
+                let store = GameProfileStore(paths: paths)
+                try ProfileSteamTool.installCatalog(store: store)
+                guard !ProfileSteamTool.catalogNeedsInstall(store: store) else {
+                    throw ProfileError("Tannin couldn’t verify the game profiles. Try again.")
+                }
+            } open: {
+                guard !steam.isRunning() else { return }
+                try SteamLauncher(paths: paths).openSteam()
+                // A successful request to Launch Services isn't proof of a running client.
+                for _ in 0..<25 {
+                    if steam.isRunning() { return }
+                    Thread.sleep(forTimeInterval: 0.2)
+                }
+                throw GameSaveError.reopen
+            }
+        }.value
+        await refresh()
+        steamPlayAdd = result
+        activity = nil
     }
 
     func removeSteamPlay() async {
+        guard !isBusy, await waitForGames() else { return }
         let paths = paths
-        await perform("Removing Steam Play", failure: "Tannin couldn’t remove Steam Play") {
-            try SteamAddon(paths: paths).disable(quiet: true)
-        }
-    }
-
-    /// Saves what a game's page holds. Settings go into the game's Steam launch options, for which Steam is quit
-    /// first if it is open and reopened afterwards. The fixed window goes into the game's Windows environment,
-    /// and Steam is left alone when nothing else changed.
-    func save(_ settings: GameSettings, fixedWindow: FixedWindow.Size?, appID: String) async {
-        let paths = paths
-        await perform("Saving game settings", failure: "Tannin couldn’t save these settings") {
-            let config = SteamConfig(paths: paths)
-            let store = EngineStore(paths: paths)
-            let engine = store.engine(for: appID) ?? store.main()
-            let existing = config.launchOptions(appID: appID) ?? ""
-            let options = settings.launchOptions(merging: existing, engine: engine)
-            if options != existing {
-                let wasRunning = SteamInstall(paths: paths).isRunning()
-                if wasRunning { try SteamAddon(paths: paths).stopSteam() }
-                defer { if wasRunning { try? SteamLauncher(paths: paths).openSteam() } }
-                try config.setLaunchOptions(appID: appID, options)
-            }
-            let window = FixedWindow(paths: paths)
-            if window.hasEnvironment(appID: appID), window.size(appID: appID) != fixedWindow {
-                try window.set(fixedWindow, appID: appID)
+        await perform("Removing Steam Play", failure: "Steam Play removal didn’t finish") {
+            let addon = SteamAddon(paths: paths)
+            try addon.disable(quiet: true)
+            guard addon.state() == .off, SteamInstall(paths: paths).signature().isValve,
+                  !UpdateFreeze(paths: paths).isOn else {
+                throw ProfileError("Check Steam’s signature and update settings. Tannin couldn’t verify the restored app.")
             }
         }
-    }
-
-    /// Whether saving these settings will have to quit Steam.
-    func savingNeedsSteamClosed(_ settings: GameSettings, game: LibraryGame) -> Bool {
-        status?.steamRunning == true
-            && settings.launchOptions(merging: game.launchOptions, engine: engine(for: game.appID)) != game.launchOptions
-    }
-
-    /// Gives a game a fixed window straight away, from the notice that suggests it.
-    func useFixedWindow(_ size: FixedWindow.Size, appID: String) async {
-        let paths = paths
-        await perform("Setting a fixed window", failure: "Tannin couldn’t set a fixed window") {
-            try FixedWindow(paths: paths).set(size, appID: appID)
-        }
+        if status?.steamPlay == .off { steamPlayAdd = .idle }
     }
 
     // MARK: D3DMetal
 
     var d3dMetalIsAdded: Bool { status?.d3dMetalVersion != nil }
 
-    /// Installed games by the renderer that really draws them, whether it was chosen or Automatic came to it.
-    func games(drawnBy renderer: GraphicsLayer) -> [LibraryGame] {
-        let added = d3dMetalIsAdded
-        return library.installed.filter {
-            GraphicsLayer.drawing(chosen: $0.settings.layer, is32Bit: $0.is32Bit, toolkitAdded: added, lastRan: layerUsage[$0.appID]) == renderer
-        }
+    var rendererInventory: RendererInventory {
+        RendererInventory(games: library.installed,
+                          engines: engines.filter(\.isInstalled).map(\.spec),
+                          version: status?.d3dMetalVersion, profiles: profileReadiness,
+                          usage: layerUsage, requestsVulkan: requestsVulkan)
     }
 
-    func showD3DMetalSheet() {
-        if case .failed = d3dMetalAdd { d3dMetalAdd = .idle }
+    // The Wine archive can be unpacked while its runner is still being built.
+    // EngineRow uses EngineStore.isInstalled, which requires both.
+    var hasRendererEngine: Bool { engines.contains(where: \.isInstalled) }
+
+    var canChooseD3DMetal: Bool {
+        RendererSelection.available(hasWine: hasRendererEngine, busy: isBusy)
+    }
+
+    @discardableResult
+    func showD3DMetalSheet() -> Bool {
+        guard canChooseD3DMetal, !isShowingD3DMetalSheet, !isShowingFixture else { return false }
+        rendererSelection.invalidate()
+        rendererReview = nil
+        d3dMetalAdd = .idle
         isShowingD3DMetalSheet = true
+        return true
     }
 
-    /// Adds D3DMetal from the user's own copy of Apple's Game Porting Toolkit, replacing a version that was
-    /// there. The sheet stays up while this runs; it closes on success and shows the reason on failure.
-    func addD3DMetal(from url: URL) async {
-        guard !isBusy else { return }
+    /// Reserve the check synchronously so drops only report success if work actually starts.
+    func checkD3DMetal(from url: URL, ticket: UUID) -> Bool {
+        let installed = hasRendererEngine
+        let busy = isBusy
+        guard !isShowingFixture, isShowingD3DMetalSheet,
+              rendererSelection.claim(ticket, hasWine: installed, busy: busy) else { return false }
+        let request = rendererSelection.ticket
+        let paths = paths
+        rendererReview = nil
+        activity = "Checking D3DMetal"
+        d3dMetalAdd = .checking(url.lastPathComponent)
+        Task {
+            defer { activity = nil }
+            do {
+                let review = try await Task.detached { try EngineStore(paths: paths).checkD3DMetal(from: url) }.value
+                guard rendererSelection.ticket == request, isShowingD3DMetalSheet else { return }
+                rendererReview = review
+                d3dMetalAdd = .idle
+            } catch {
+                guard rendererSelection.ticket == request, isShowingD3DMetalSheet else { return }
+                d3dMetalAdd = .failed(String(describing: error))
+                await refresh()
+            }
+        }
+        return true
+    }
+
+    func installD3DMetal(_ review: RendererReview) async {
+        guard canChooseD3DMetal, !isShowingFixture, rendererReview == review, isShowingD3DMetalSheet else { return }
+        rendererSelection.invalidate()
+        let request = rendererSelection.ticket
+        guard await waitForGames(), rendererReview == review, isShowingD3DMetalSheet,
+              rendererSelection.accepts(request, hasWine: hasRendererEngine, busy: isBusy) else { return }
         let paths = paths
         activity = "Adding D3DMetal"
-        d3dMetalAdd = .checking(url.lastPathComponent)
+        d3dMetalAdd = .checking(review.source.lastPathComponent)
         do {
-            try await Task.detached { _ = try EngineStore(paths: paths).addD3DMetal(from: url) }.value
+            try await Task.detached {
+                _ = try EngineStore(paths: paths).addD3DMetal(from: review.source, review: review)
+            }.value
+            rendererReview = nil
             activity = nil
             // What is on the Mac is read again first, so a page that was waiting for D3DMetal sees it arrive.
             await refresh()
             d3dMetalAdd = .idle
             isShowingD3DMetalSheet = false
         } catch {
+            rendererReview = nil
             activity = nil
             d3dMetalAdd = .failed(String(describing: error))
             await refresh()
@@ -574,10 +708,20 @@ final class AppModel {
     }
 
     /// Takes D3DMetal out again. No game's own choice is rewritten, so Steam stays open.
-    func removeD3DMetal() async {
+    func removeD3DMetal(_ review: RendererInventory.Removal) async {
+        guard !isBusy, !isShowingFixture, await waitForGames(), !isBusy else { return }
+        activity = "Checking affected games"
+        let current = await refreshIfCurrent()
+        activity = nil
+        do {
+            try review.validate(against: current ? rendererInventory.removal : nil)
+        } catch {
+            fail(error, title: "Review D3DMetal removal again")
+            return
+        }
         let paths = paths
         await perform("Removing D3DMetal", failure: "Tannin couldn’t remove D3DMetal") {
-            try EngineStore(paths: paths).removeD3DMetal()
+            try EngineStore(paths: paths).removeD3DMetal(review: review)
         }
     }
 
@@ -586,61 +730,93 @@ final class AppModel {
         NSWorkspace.shared.activateFileViewerSelecting([toolkit.lib.deletingLastPathComponent()])
     }
 
-    /// Does one thing the after-update step found. Failure leaves everything as it was and is shown on its row.
+    /// Verify the affected item against a fresh plan. Other pending items remain actionable.
     func runUpkeep(_ item: Upkeep.Item) async {
-        guard !isBusy else { return }
+        guard !isBusy, upkeep.first == item, await waitForGames(),
+              !isBusy, upkeep.first == item else { return }
         let paths = paths
-        activity = "Finishing the update"
+        activity = "Updating Steam Play"
         upkeepProgress = .working(item)
-        upkeepDownload = nil
-        let context = WorkContext(quiet: true, progress: { [weak self] progress in
+        let attempt = upkeepTransfer.begin()
+        let transfer: @Sendable (UpkeepTransfer.Event) -> Void = { [weak self] event in
             Task { @MainActor in
-                guard case .working = self?.upkeepProgress else { return }
-                self?.upkeepDownload = progress
+                guard let self, self.upkeepProgress == .working(item) else { return }
+                self.upkeepTransfer.record(event, for: attempt)
             }
-        })
-        do {
-            try await Task.detached { try Upkeep(paths: paths).run(item, context) }.value
-            upkeepProgress = .finished
-        } catch {
-            upkeepProgress = .failed(item, String(describing: error))
         }
-        upkeepDownload = nil
+        var failure: UpkeepProgress?
+        do {
+            try await Task.detached { try Upkeep(paths: paths).run(item, transfer: transfer) }.value
+        } catch SteamAddonError.notPermitted {
+            failure = .permissionDenied(item)
+        } catch {
+            failure = .failed(item, String(describing: error))
+        }
+        let refreshed = await refreshIfCurrent()
+        if let failure {
+            upkeepProgress = failure
+        } else if !refreshed || status?.verifies(item, remaining: upkeep) != true {
+            upkeepProgress = .failed(item, "Tannin couldn’t verify the update. Check Steam Play and try again.")
+        } else {
+            upkeepProgress = .completed(item)
+            if item == .gameProfiles, case .registrationFailed = steamPlayAdd {
+                steamPlayAdd = status?.steamRunning == true ? .idle : .reopenFailed
+            }
+        }
+        upkeepTransfer = UpkeepTransfer()
         activity = nil
-        await refresh()
     }
 
-    /// Clears the "Everything is up to date" line once it has been seen.
     func dismissUpkeepResult() {
-        if upkeepProgress == .finished { upkeepProgress = nil }
+        if !isBusy { upkeepProgress = nil }
     }
 
-    /// True while there is something for the Steam Play page's "After the Update" rows to show.
+    func checkUpkeep() async {
+        guard !isBusy, let original = upkeepProgress else { return }
+        let item: Upkeep.Item
+        switch original {
+        case .failed(let failed, _), .permissionDenied(let failed): item = failed
+        default: return
+        }
+        activity = "Checking Steam Play"
+        defer { activity = nil }
+        guard await refreshIfCurrent(), upkeepProgress == original,
+              problem == nil, status?.verifies(item, remaining: upkeep) == true else { return }
+        upkeepProgress = nil
+    }
+
     var hasUpkeepToShow: Bool { !upkeep.isEmpty || upkeepProgress != nil }
 
     // MARK: Wine engines
 
     /// Does something that rewrites Steam's settings: Steam is quit first if it is open, and reopened afterwards.
     private func withSteamClosed(_ label: String, failure: String, _ work: @escaping @Sendable () throws -> Void) async {
+        guard !isBusy, await waitForGames() else { return }
         let paths = paths
         await perform(label, failure: failure) {
             let wasRunning = SteamInstall(paths: paths).isRunning()
             if wasRunning { try SteamAddon(paths: paths).stopSteam() }
             defer { if wasRunning { try? SteamLauncher(paths: paths).openSteam() } }
+            try GameActivity.current(paths: paths).requireIdle()
             try work()
         }
     }
 
     /// Downloads and installs another Wine engine beside the present one. Can be paused and resumed.
     func installEngine(_ spec: EngineSpec) async {
-        guard !isBusy else { return }
+        guard !isBusy, !isShowingFixture else { return }
+        if engines.contains(where: { $0.spec == spec && $0.isInstalled }) {
+            guard await waitForGames() else { return }
+        }
         let cancellation = Cancellation()
         self.cancellation = cancellation
-        engineProgress = EngineProgress(spec: spec)
+        let retained = engineProgress?.spec == spec ? engineProgress?.download : nil
+        engineProgress = EngineProgress(spec: spec, download: retained)
         let paths = paths
         let context = WorkContext(quiet: true, progress: { [weak self] progress in
             Task { @MainActor in
-                guard self?.engineProgress?.spec == spec, self?.engineProgress?.isPaused == false else { return }
+                guard self?.cancellation === cancellation, self?.engineProgress?.spec == spec,
+                      self?.engineProgress?.isPaused == false else { return }
                 self?.engineProgress?.download = progress
             }
         }, cancellation: cancellation)
@@ -669,32 +845,49 @@ final class AppModel {
         wantedEngines[appID] = nil
     }
 
-    /// Makes an engine the default. Games that follow the default move with it, each with a copy kept first.
-    func makeDefaultEngine(_ spec: EngineSpec) async {
+    func reviewWineChange(_ spec: EngineSpec, operation: WineImpact.Operation) async -> WineImpact? {
+        guard !isBusy, !isShowingFixture else { return nil }
         let paths = paths
         let games = library.installed.map(\.appID)
-        let moving = Set(games.filter { gameEngines[$0]?.pin == nil })
-        await withSteamClosed("Making \(spec.title) the default", failure: "Tannin couldn’t make \(spec.title) the default") {
-            try GameMove(paths: paths).makeDefault(spec, games: games)
+        do {
+            return try await Task.detached {
+                try WineImpact(paths: paths, operation: operation, version: spec, games: games)
+            }.value
+        } catch {
+            fail(error, title: "Tannin couldn’t check which games use \(spec.title)")
+            return nil
         }
-        if engines.first(where: { $0.spec == spec })?.isDefault == true { recentlyMoved.formUnion(moving) }
     }
 
-    /// Moves an engine to the Trash. Games pinned to it go back to the default first.
-    func removeEngine(_ spec: EngineSpec) async {
+    func applyWineChange(_ impact: WineImpact) async {
+        guard !isBusy, !isShowingFixture else { return }
         let paths = paths
-        if engines.first(where: { $0.spec == spec })?.games.isEmpty == false {
-            await withSteamClosed("Removing \(spec.title)", failure: "Tannin couldn’t remove \(spec.title)") { try GameMove(paths: paths).remove(spec) }
+        let label = impact.operation == .remove ? "Removing \(impact.version.title)" : "Changing the default Wine version"
+        let failure = "Tannin couldn’t change Wine versions"
+        let apply: @Sendable () throws -> Void = {
+            let ids = LibraryReader(paths: paths).read().installed.map(\.appID)
+            try impact.apply(paths: paths, games: ids)
+        }
+        if impact.needsSteamClosed {
+            await withSteamClosed(label, failure: failure, apply)
         } else {
-            await perform("Removing \(spec.title)", failure: "Tannin couldn’t remove \(spec.title)") { try GameMove(paths: paths).remove(spec) }
+            guard await waitForGames() else { return }
+            await perform(label, failure: failure, apply)
+        }
+        if impact.operation == .makeDefault, engines.first(where: { $0.spec == impact.version })?.isDefault == true {
+            recentlyMoved.formUnion(impact.moving.map(\.id))
         }
     }
 
     /// Pins a game to a Wine version, or with nil lets it follow the default again.
-    func moveGame(_ appID: String, to spec: EngineSpec?) async {
+    func moveGame(_ appID: String, to spec: EngineSpec?, reviewedBackup: EnvironmentCopy.Info?) async {
         let paths = paths
         let before = gameEngines[appID]
         await withSteamClosed("Switching the game to \(spec?.title ?? "the default Wine version")", failure: "Tannin couldn’t switch this game’s Wine version") {
+            let store = EngineStore(paths: paths)
+            guard EnvironmentCopy(paths: paths).info(appID: appID) == reviewedBackup,
+                  store.engine(for: appID) == before?.runsOn, store.pin(appID: appID) == before?.pin
+            else { throw EngineStoreError.reviewChanged }
             try GameMove(paths: paths).move(appID: appID, to: spec)
         }
         if gameEngines[appID]?.runsOn != before?.runsOn { recentlyMoved.insert(appID) }
@@ -702,9 +895,11 @@ final class AppModel {
     }
 
     /// Puts back the copy of a game's Windows environment made before it last moved.
-    func restoreGame(_ appID: String) async {
+    func restoreGame(_ appID: String, reviewedBackup: EnvironmentCopy.Info?) async {
         let paths = paths
         await withSteamClosed("Restoring the Windows environment", failure: "Tannin couldn’t restore the backup") {
+            guard let reviewedBackup, EnvironmentCopy(paths: paths).info(appID: appID) == reviewedBackup
+            else { throw EngineStoreError.reviewChanged }
             try GameMove(paths: paths).restore(appID: appID)
         }
         recentlyMoved.remove(appID)
@@ -717,6 +912,7 @@ final class AppModel {
     // MARK: Asking Steam
 
     private func ask(_ request: SteamLauncher.Request) {
+        guard !fixtureActive, !isBusy else { return }
         let paths = paths
         Task {
             do {
@@ -727,19 +923,26 @@ final class AppModel {
         }
     }
 
-    func play(_ game: LibraryGame) { ask(.play(game.appID)) }
-    func install(_ game: LibraryGame) { ask(.install(game.appID)) }
+    func openSteamLibrary() { ask(.library) }
+    func showDownloads() { ask(.downloads) }
+
     func showInSteam(_ game: LibraryGame) { ask(.showInLibrary(game.appID)) }
 
     func openSteam() {
+        guard !fixtureActive, SteamMenuCommand.openSteam.enabled(busy: isBusy) else { return }
         let paths = paths
-        Task.detached { try? SteamLauncher(paths: paths).openSteam() }
+        Task {
+            do {
+                try await Task.detached { try SteamLauncher(paths: paths).openSteam() }.value
+                handoffFailures.removeAll()
+                await refresh()
+            } catch { fail(error, title: "Steam couldn’t open") }
+        }
     }
 
-    func bugReport() -> String {
-        guard let status else { return "Tannin hasn’t finished reading its status yet." }
-        return LogReader(paths: paths).bugReport(status: status, games: library.installed)
-    }
+    var previewImpact: WineImpact?
+    var previewExpanded = false
+    var isReviewingReport = false
 
     var logFile: URL { LogReader(paths: paths).addonLog }
 
@@ -770,7 +973,10 @@ final class AppModel {
         setupProgress = SetupProgress(step: step, download: earlier?.step == step ? earlier?.download : nil)
         let paths = paths
         let context = WorkContext(quiet: true, progress: { [weak self] progress in
-            Task { @MainActor in self?.report(progress, for: step) }
+            Task { @MainActor in
+                guard self?.cancellation === cancellation else { return }
+                self?.report(progress, for: step)
+            }
         }, cancellation: cancellation)
 
         var finished = false
@@ -809,17 +1015,22 @@ final class AppModel {
         cancellation?.cancel()
     }
 
-    /// Where the main window starts once setup is finished: on a game with an Install button. With nothing
-    /// installed yet that is the most played game, in the sidebar's Not Installed section, which is opened for it.
+    var setupDestination: SetupDestination {
+        let selected: String? = if case let .game(id) = selection { id } else { nil }
+        return SetupDestination(library: library, selected: selected, scanned: libraryFingerprint != nil || isShowingFixture)
+    }
+
     func showMyGames() {
         search = ""
-        if let installed = library.installed.first {
-            if case .game = selection { return }
-            selection = .game(installed.appID)
-        } else if let game = library.showcase(count: 1).first ?? library.notInstalled.first {
+        switch setupDestination {
+        case .scanning, .empty: return
+        case .installed(let id), .installing(let id):
+            selection = .game(id)
+            gameToReveal = id
+        case .notInstalled(let id):
             UserDefaults.standard.set(true, forKey: SidebarView.notInstalledExpandedKey)
-            selection = .game(game.appID)
-            gameToReveal = game.appID
+            selection = .game(id)
+            gameToReveal = id
         }
     }
 }

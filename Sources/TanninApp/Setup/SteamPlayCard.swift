@@ -14,14 +14,14 @@ struct SteamPlayCard: View {
                 .frame(width: 40, height: 40)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Add Steam Play to Steam").fontWeight(.semibold)
-                Text("Steam quits and reopens. macOS asks for permission.")
+                Text("Steam Play").fontWeight(.semibold)
+                Text("Review the changes to Steam before continuing.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Add Steam Play…") { isAddingSteamPlay = true }
+            Button("Review Changes…") { isAddingSteamPlay = true }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .keyboardShortcut(.defaultAction)

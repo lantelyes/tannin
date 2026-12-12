@@ -347,6 +347,100 @@ private func makeEngines(_ specs: [EngineSpec]) throws -> Paths {
     return paths
 }
 
+@Suite struct WineReviewTests {
+    @Test func hiddenAssignmentsAndProfilesAreReviewedBeforeRemoval() throws {
+        let paths = try makeEngines([.wine1119, .wine1123])
+        defer { try? FileManager.default.removeItem(at: paths.home) }
+        let config = SteamConfig(paths: paths, steamIsRunning: { false })
+        try config.setCompatTool(appID: "20", tool: EngineSpec.wine1123.toolName)
+        try config.setCompatTool(appID: "30", tool: "another-tool")
+        let tool = ProfileSteamTool(store: GameProfileStore(paths: paths), spec: .wine1123)
+        try config.setCompatTool(appID: "1174180", tool: tool.name)
+        let review = try WineImpact(paths: paths, operation: .remove, version: .wine1123, games: ["10", "30"])
+        #expect(review.moving.map(\.id) == ["20"])
+        #expect(review.blocked.map(\.id) == ["1174180"])
+        #expect(throws: EngineStoreError.self) { try review.apply(paths: paths, games: ["10", "30"]) }
+        #expect(config.compatTool(appID: "1174180") == tool.name)
+        #expect(EngineStore(paths: paths).isInstalled(.wine1123))
+    }
+
+    @Test func defaultChangeOnlyMovesInheritedGamesAndRejectsAStaleReview() throws {
+        let paths = try makeEngines([.wine1119, .wine1123])
+        defer { try? FileManager.default.removeItem(at: paths.home) }
+        let config = SteamConfig(paths: paths, steamIsRunning: { false })
+        try config.setCompatTool(appID: "10", tool: EngineSpec.wine1119.toolName)
+        try config.setCompatTool(appID: "20", tool: "another-tool")
+        let games = ["10", "20", "30"]
+        let review = try WineImpact(paths: paths, operation: .makeDefault, version: .wine1123, games: games)
+        #expect(review.moving.map(\.id) == ["30"])
+        #expect(!review.moving[0].hasEnvironment)
+        try config.setCompatTool(appID: "30", tool: EngineSpec.wine1119.toolName)
+        #expect(throws: EngineStoreError.self) { try review.apply(paths: paths, games: games) }
+        #expect(EngineStore(paths: paths).defaultEngine() == .wine1119)
+    }
+
+    @Test func aDisabledProfileCanBeReassignedAndANewBackupRequiresFreshReview() throws {
+        let paths = try makeEngines([.wine1119, .wine1123])
+        defer { try? FileManager.default.removeItem(at: paths.home) }
+        let id = "1174180"
+        let config = SteamConfig(paths: paths, steamIsRunning: { false })
+        let profiles = GameProfileStore(paths: paths)
+        let tool = ProfileSteamTool(store: profiles, spec: .wine1123)
+        try config.setCompatTool(appID: id, tool: tool.name)
+        try profiles.setEnabled(false, for: id)
+        let prefix = paths.steamData.appending(path: "steamapps/compatdata/\(id)/pfx")
+        try FileManager.default.createDirectory(at: prefix, withIntermediateDirectories: true)
+        let review = try WineImpact(paths: paths, operation: .remove, version: .wine1123, games: [])
+        #expect(review.blocked.isEmpty)
+        #expect(review.moving.map(\.id) == [id])
+        #expect(review.moving.first?.backup == nil)
+        let copies = EnvironmentCopy(paths: paths)
+        try copies.make(appID: id, from: .wine1119, to: .wine1123)
+        #expect(throws: EngineStoreError.self) { try review.apply(paths: paths, games: []) }
+        #expect(copies.info(appID: id)?.fromWine == "11.19")
+        #expect(config.compatTool(appID: id) == tool.name)
+        #expect(EngineStore(paths: paths).isInstalled(.wine1123))
+    }
+
+    @Test func missingRestoreVersionLeavesNewerSaveInPlace() throws {
+        let paths = try makeEngines([.wine1119])
+        defer { try? FileManager.default.removeItem(at: paths.home) }
+        let prefix = paths.steamData.appending(path: "steamapps/compatdata/10/pfx")
+        try FileManager.default.createDirectory(at: prefix, withIntermediateDirectories: true)
+        let save = prefix.appending(path: "save")
+        try Data("then".utf8).write(to: save)
+        try EnvironmentCopy(paths: paths).make(appID: "10", from: .wine1117, to: .wine1119)
+        try Data("now".utf8).write(to: save)
+        #expect(throws: EngineStoreError.self) { try GameMove(paths: paths).restore(appID: "10") }
+        #expect(try Data(contentsOf: save) == Data("now".utf8))
+        #expect(EnvironmentCopy(paths: paths).info(appID: "10")?.fromWine == "11.17")
+    }
+
+    @Test func invalidRendererAndLinkFailureLeavePreviousInstallationIntact() throws {
+        let paths = try makeEngines([.wine1119, .wine1123])
+        defer { try? FileManager.default.removeItem(at: paths.home) }
+        let store = EngineStore(paths: paths, gameIsRunning: { false }, disposal: .delete)
+        let file = paths.gptk.appending(path: "D3DMetal-3.0/lib/external/libd3dshared.dylib")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: file)
+        #expect(throws: GPTKError.self) { try store.checkD3DMetal(from: paths.home) }
+        #expect(try Data(contentsOf: file) == Data("old".utf8))
+        let marker = Runner(paths: paths, spec: .wine1123).root.appending(path: "changed")
+        func simulateFailure() throws {
+            try store.changingRenderer {
+                try Data().write(to: marker)
+                try Data("new".utf8).write(to: file)
+                throw GPTKError.runnerMissing
+            }
+        }
+        #expect(throws: GPTKError.self) { try simulateFailure() }
+        #expect(try Data(contentsOf: file) == Data("old".utf8))
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+        let review = RendererReview(source: paths.home, proposed: "4.0", installed: "3.0", engines: [.wine1123])
+        #expect(throws: EngineStoreError.self) { try store.addD3DMetal(from: paths.home, review: review) }
+    }
+}
+
 @Suite struct EngineSpecTests {
     @Test func everyEngineHasItsOwnNamesAndWine1119KeepsTheOldOnes() {
         #expect(EngineSpec.wine1119.toolName == "notproton-tannin")

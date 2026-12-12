@@ -25,18 +25,26 @@ enum SteamPlayProblem: Equatable {
         switch self {
         case .steamMissing: "Steam isn’t installed"
         case .setupIncomplete: "Setup isn’t finished"
-        case .off, .steamUpdated: "Steam Play is off"
-        case .otherTool: "Another tool has modified Steam"
+        case .off: "Steam Play is off"
+        case .steamUpdated: "Unsupported Steam version"
+        case .otherTool: "Another tool changed Steam"
         }
     }
 
-    var detail: String {
+    func detail(unsupported: SteamPlayHealth.UnsupportedAction) -> String {
         switch self {
         case .steamMissing: "Install Steam, then open Tannin again"
         case .setupIncomplete: "Open Steam Play to continue"
-        case .off: "Add it in Steam Play"
-        case .steamUpdated: "Steam was updated"
-        case .otherTool: "Remove the other tool first"
+        case .off: "Enable it in Steam Play"
+        case .steamUpdated:
+            switch unsupported {
+            case .showLogs: "See Logs for details."
+            case .checking: "Checking for updates…"
+            case .install: "A Tannin update is available."
+            case .check(true): "Check for a Tannin update"
+            case .check(false): "Open Steam Play for details."
+            }
+        case .otherTool: "Check Steam Play"
         }
     }
 
@@ -45,9 +53,9 @@ enum SteamPlayProblem: Equatable {
         switch self {
         case .steamMissing: "Steam isn’t in the Applications folder."
         case .setupIncomplete: "Setup isn’t finished."
-        case .off: "Steam Play hasn’t been added to Steam."
+        case .off: "Enable Steam Play to start this game."
         case .otherTool: "Another tool has modified Steam. Tannin won’t replace it."
-        case .steamUpdated: "Steam updated to a build Tannin doesn’t support yet, so Steam Play is off."
+        case .steamUpdated: "This Steam version isn’t supported yet."
         }
     }
 
@@ -58,4 +66,42 @@ enum SteamPlayProblem: Equatable {
         case .off, .setupIncomplete: false
         }
     }
+}
+
+extension Updates {
+    var unsupportedAction: SteamPlayHealth.UnsupportedAction {
+        let version: String? = if case let .available(value) = status { value } else { nil }
+        return .init(canUpdate: canUpdate, checking: status == .checking, available: version, canCheck: canCheck)
+    }
+}
+
+extension AppModel {
+    private var maintenanceIssue: SteamPlayHealth.Issue? {
+        switch upkeepProgress {
+        case .failed(let item, _): return .update(item)
+        case .permissionDenied: return .permission
+        default: break
+        }
+        switch steamPlayAdd {
+        case .failed: return .update(.steamPlay)
+        case .refused: return .permission
+        case .registrationFailed: return .registration
+        case .reopenFailed: return .reopen
+        default: return nil
+        }
+    }
+
+    var health: SteamPlayHealth { .init(status: status, issue: maintenanceIssue) }
+
+    var steamPlayTitle: String {
+        switch health {
+        case .blocked: problem?.title ?? "Steam Play needs attention"
+        case .checking: "Checking Steam…"
+        case .attention: "Steam Play needs attention"
+        case .waiting: "Waiting for Steam"
+        case .ready: "Steam Play is on"
+        }
+    }
+
+    var steamPlayWarning: Bool { problem?.isWarning == true || health.needsAttention }
 }

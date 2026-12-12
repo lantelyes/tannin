@@ -110,22 +110,24 @@ public struct Upkeep: Sendable {
 
     /// How much "Update Steam Play" still has to download on this Mac.
     public func steamPlayDownloadBytes() -> Int64 {
-        let fm = FileManager.default
-        var pins: [Pin] = []
-        if NotProtonKit(paths: paths).isBehind { pins.append(Pins.notProton) }
-        pins += EngineStore(paths: paths).installed().filter { $0.isBehind(paths) }.map(\.pin)
-        return pins.filter { !fm.fileExists(atPath: paths.downloads.appending(path: $0.name).path) }
-            .reduce(0) { $0 + ($1.size ?? 0) }
+        let engines = EngineStore(paths: paths).installed().filter { $0.isBehind(paths) }
+        return downloads(bridge: NotProtonKit(paths: paths).isBehind, engines: engines).remaining ?? 0
+    }
+
+    private func downloads(bridge: Bool, engines: [EngineSpec]) -> UpkeepDownloads {
+        let pins = (bridge ? [Pins.notProton] : []) + engines.map(\.pin)
+        return UpkeepDownloads(pins: pins, downloader: Downloader(paths: paths))
     }
 
     /// Does one item. On failure everything is left as it was.
-    public func run(_ item: Item, _ context: WorkContext = WorkContext(quiet: true)) throws {
+    public func run(_ item: Item, _ context: WorkContext = WorkContext(quiet: true),
+                    transfer: (@Sendable (UpkeepTransfer.Event) -> Void)? = nil) throws {
         guard !gameIsRunning() else { throw UpkeepError.gameRunning }
         switch item {
         case .steamPlay:
             let profiles = GameProfileStore(paths: paths)
             try ProfileRuntime.lock(profiles.root.appending(path: "setup.lock")) {
-                try updateSteamPlay(context)
+                try updateSteamPlay(context, transfer: transfer)
             }
         case .graphicsLayers: try rebuildRunner()
         case .gameProfiles:
@@ -146,7 +148,7 @@ public struct Upkeep: Sendable {
     ///
     /// The downloads come first, so a failed download changes nothing. What is replaced is kept until the new
     /// parts have passed their checks and is put back if anything fails. The earlier releases then go to the Trash.
-    private func updateSteamPlay(_ context: WorkContext) throws {
+    private func updateSteamPlay(_ context: WorkContext, transfer: (@Sendable (UpkeepTransfer.Event) -> Void)?) throws {
         let fm = FileManager.default
         let kit = NotProtonKit(paths: paths)
         let addon = SteamAddon(paths: paths)
@@ -167,9 +169,17 @@ public struct Upkeep: Sendable {
         if steamPlayIsOn { try addon.checkCanChangeSteam() }
 
         let downloader = Downloader(paths: paths)
-        if earlierKit != nil { _ = try downloader.fetch(Pins.notProton, context) }
-        for spec in enginesBehind { _ = try downloader.fetch(spec.pin, context) }
+        let plan = downloads(bridge: earlierKit != nil, engines: enginesBehind)
+        var downloading = context
+        if let transfer {
+            downloading.progress = { progress in
+                context.progress?(progress)
+                transfer(.file(progress, plan))
+            }
+        }
+        for pin in plan.pins { _ = try downloader.fetch(pin, downloading) }
         try context.cancellation?.check()
+        transfer?(.installing)
 
         let layers = LayerStore(paths: paths, spec: .wine1123)
         let retiringPreview = layers.hasPreviewRegistration

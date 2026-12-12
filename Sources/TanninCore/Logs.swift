@@ -80,36 +80,210 @@ public struct LogReader: Sendable {
     static func renderersLine(d3dMetal: String?) -> String {
         "\(d3dMetal.map { "D3DMetal \($0)" } ?? "D3DMetal not added"), DXMT \(LayerStore.dxmtVersion), DXVK \(LayerStore.dxvkVersion)"
     }
+}
 
-    /// Text for a bug report: versions plus the last lines of the log, with the home folder written as "~".
-    public func bugReport(status: TanninStatus, games: [LibraryGame] = [], lines: Int = 60) -> String {
-        let store = EngineStore(paths: paths)
-        var out = [
-            "Tannin bug report",
-            "macOS: \(ProcessInfo.processInfo.operatingSystemVersionString)",
-            "Steam build: \(status.steamBuild ?? "unknown")",
-            "Steam Play: \(status.steamPlay)",
-            "Add-on loaded on last start: \(status.addonLoaded.map(String.init) ?? "never ran")",
-            "Wine engines: \(Self.enginesLine(installed: store.installed(), fallback: store.defaultEngine()))",
-            "Renderers: \(Self.renderersLine(d3dMetal: status.d3dMetalVersion))",
-            "Steam bridge: NotProton \(status.bridgeVersion)",
-            "Update freeze: \(status.updateFreeze ? "on" : "off")",
+extension LogLine {
+    public var text: String {
+        [time, level.rawValue.capitalized, source, message].filter { !$0.isEmpty }.joined(separator: "  ")
+    }
+
+    /// Only associate an explicit app ID at the beginning of a bridge message with a game.
+    public var appID: String? {
+        let fields = message.split(separator: " ", maxSplits: 2)
+        guard fields.count >= 2, fields[0] == "app", UInt32(fields[1]) != nil else { return nil }
+        return String(fields[1])
+    }
+}
+
+/// Both the profile picker and the report use the saved choice. Only allow known
+/// status labels in the report, since a failure reason can include local paths.
+public struct ProfileSummary: Equatable, Sendable {
+    public enum Selection: String, Sendable {
+        case standard = "Default"
+        case optimized = "Optimized"
+    }
+
+    public let selection: Selection
+    public let status: String?
+
+    public init(_ readiness: ProfileReadiness?) {
+        switch readiness {
+        case nil, .off:
+            selection = .standard
+            status = nil
+        case .ready:
+            selection = .optimized
+            status = "Ready"
+        case .install, .use, .apply:
+            selection = .optimized
+            status = "Needs setup"
+        case .update:
+            selection = .optimized
+            status = "Update available"
+        case .recover:
+            selection = .optimized
+            status = "Setup interrupted"
+        case .reopen:
+            selection = .optimized
+            status = "Reopen Steam"
+        case .blocked:
+            selection = .optimized
+            status = "Blocked"
+        }
+    }
+}
+
+/// An immutable view of the current filters and game settings. No raw launch options go in a report.
+public struct SteamPlayReport: Sendable {
+    public struct Game: Identifiable, Sendable {
+        public let id: String
+        public let name: String
+        let wine: String
+        let renderer: String
+        let profile: ProfileSummary
+        let wantsVulkan: Bool
+        let fixedWindow: String?
+
+        public init(id: String, name: String, wine: String, renderer: GraphicsLayer,
+                    readiness: ProfileReadiness?, wantsVulkan: Bool, fixedWindow: FixedWindow.Size?) {
+            self.id = id
+            self.name = name
+            self.wine = wine
+            self.renderer = renderer.title
+            profile = ProfileSummary(readiness)
+            self.wantsVulkan = wantsVulkan && readiness == .ready && renderer == .automatic
+            self.fixedWindow = fixedWindow?.description
+        }
+    }
+
+    public let games: [Game]
+    public let suggestedGame: String?
+    private let header: [String]
+    private let lines: [LogLine]
+
+    /// Visible rows in table order, newest first. A selected line takes priority over the other rows.
+    public init(version: String, status: TanninStatus, games: [Game], visible: [LogLine], selected: LogLine?) {
+        self.games = games
+        lines = selected.map { [$0] } ?? visible
+        let identifiers = Set(lines.compactMap(\.appID))
+        suggestedGame = identifiers.count == 1 ? games.first { identifiers.contains($0.id) }?.id : nil
+        let state: String = switch status.steamPlay {
+        case .off: "Off"
+        case .on: status.addonLoaded.map { $0 ? "Loaded" : "Didn’t load" } ?? "Waiting for Steam"
+        case .foreign: "Another tool is installed"
+        }
+        func versionField(_ value: String?) -> String {
+            guard let value, value.range(of: #"^[0-9A-Za-z.+_-]{1,48}$"#, options: .regularExpression) != nil
+            else { return "unknown" }
+            return value
+        }
+        header = [
+            "Tannin \(versionField(version)) · Steam Play report",
+            "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
+            "Steam build \(versionField(status.steamBuild)) · \(state)",
+            "Steam bridge \(versionField(status.bridgeVersion)) · Default Wine \(versionField(status.engineWine))",
+            LogReader.renderersLine(d3dMetal: status.d3dMetalVersion.map { versionField($0) })
         ]
-        if !games.isEmpty {
-            out += ["", "Installed games:"]
-            for game in games {
-                let bits = game.is32Bit.map { $0 ? "32-bit" : "64-bit" } ?? "bits unknown"
-                let ran = LayerUsage.lastRun(appID: game.appID, is32Bit: game.is32Bit, paths: paths).map { ", last ran on \($0.title)" } ?? ""
-                let wine = store.engine(for: game.appID)?.wine ?? status.engineWine
-                let window = FixedWindow(paths: paths).size(appID: game.appID).map { ", fixed window \($0)" } ?? ""
-                out.append("\(game.name) (\(game.appID)): \(bits), renderer \(game.settings.layer.title), Wine \(wine)\(ran)\(window)")
+    }
+
+    /// Omit entire messages when they might contain paths, account data or credentials. Only
+    /// known Steam Play events may be included. Never infer ownership from adjacent log lines.
+    private static let safeEvent = try! NSRegularExpression(
+        pattern: #"^(?:app [0-9]{1,10} (?:running|starting(?: with notproton-tannin-[0-9]+)?|exited with status -?[0-9]+)|[0-9]+/[0-9]+ signatures resolved|ready, [0-9]+/[0-9]+ hooks installed|Steam build [0-9]+, signature set [0-9]+|notproton [0-9.]+ starting in steam_osx|wineserver up, bridge steam.exe started|prefix template is older than the runner, rebuilding)$"#)
+
+    static func reportLine(_ line: LogLine) -> String {
+        let sources = ["loader", "resolver", "tools", "install_thread", "compat", "launch", "bridge"]
+        let source = sources.contains(line.source) ? line.source : "Steam Play"
+        let time = line.time.range(of: #"^\d{2}:\d{2}:\d{2}$"#, options: .regularExpression) == nil ? "" : line.time
+        let range = NSRange(line.message.startIndex..., in: line.message)
+        let allowed = safeEvent.firstMatch(in: line.message, range: range)?.range == range
+        let message = allowed ? line.message : "[Message omitted for privacy]"
+        return LogLine(id: line.id, time: time, level: line.level, source: source, message: message).text
+    }
+
+    /// Only use game-qualified renderer evidence. A Wine log may include unrelated launcher processes.
+    static func rendererEvidence(session: String, wineLog: String) -> String? {
+        guard let program = LayerUsage.launchedExecutable(in: session),
+              wineLog.contains("info:  Game: "),
+              let renderer = LayerUsage.reading(wineLog: wineLog, d3dMetalPossible: false, launchedExecutable: program)
+        else { return nil }
+        return renderer.title
+    }
+
+    private func diagnostics(for game: Game, paths: Paths?) -> [String] {
+        var renderer: String?
+        var display: String?
+        if let paths, UInt32(game.id) != nil {
+            let environment = EnvironmentCopy(paths: paths).environment(appID: game.id)
+            if game.id == "1174180", let drive = environment?.appending(path: "pfx/drive_c") {
+                display = try? RDR2Video(drive: drive)?.requestedDisplay
+            }
+            let wineLog = paths.notproton.appending(path: "launchers/\(game.id)/notproton-wine.log")
+            if let file = try? FileHandle(forReadingFrom: wineLog) {
+                defer { try? file.close() }
+                if let data = try? file.read(upToCount: 2_000_000) {
+                    let session = LayerUsage.lastSession(appID: game.id, paths: paths)
+                    // RDR2 may start PlayRDR2.exe or Rockstar’s launcher first.
+                    if game.id != "1174180" || LayerUsage.launchedExecutable(in: session)?.lowercased() == "rdr2.exe" {
+                        renderer = Self.rendererEvidence(session: session, wineLog: String(decoding: data, as: UTF8.self))
+                    }
+                }
             }
         }
-        out += [
-            "",
-            "Last \(lines) log lines:",
-        ]
-        out += recentLines(limit: lines).map { "\($0.time) \($0.level.rawValue) \($0.source) \($0.message)" }
-        return out.joined(separator: "\n").replacingOccurrences(of: paths.home.path, with: "~")
+        var result = ["Renderer preference · \(game.renderer)"]
+        if game.wantsVulkan { result.append("Profile request · Vulkan") }
+        result.append("Fixed window · \(game.fixedWindow ?? "Off")")
+        if game.id == "1174180" {
+            result.append("Display requested in game · \(display ?? "Unknown")")
+            result.append("Window coverage · Unknown")
+        }
+        result.append("Game renderer in Wine log · \(renderer ?? "Unknown")")
+        return result
+    }
+
+    public struct Scope: Hashable, Sendable {
+        public let gameID: String?
+        public var library = false
+
+        public init(gameID: String?, library: Bool = false) {
+            self.gameID = gameID
+            self.library = library
+        }
+    }
+
+    /// Copy only the exact text shown for the current selection. Do not rebuild from live logs.
+    public struct Review: Sendable {
+        public let scope: Scope
+        public let text: String
+
+        public func copy(for current: Scope, using write: (String) -> Bool) -> Bool {
+            guard current == scope else { return false }
+            return write(text)
+        }
+    }
+
+    public func review(_ scope: Scope, paths: Paths?) -> Review {
+        Review(scope: scope, text: text(gameID: scope.gameID, includeLibrary: scope.library, paths: paths))
+    }
+
+    public func text(gameID: String?, includeLibrary: Bool, paths: Paths?) -> String {
+        var out = header
+        let game = games.first(where: { $0.id == gameID })
+        if let game {
+            out += ["", "\(game.name) (\(game.id)) · Wine \(game.wine)", "Profile · \(game.profile.selection.rawValue)"]
+            if let status = game.profile.status { out.append("Status · \(status)") }
+            out += diagnostics(for: game, paths: paths)
+        }
+        if includeLibrary {
+            out += ["", "Other installed games"]
+            for other in games where other.id != game?.id {
+                out.append("\(other.name) (\(other.id)) · Wine \(other.wine) · \(other.renderer)")
+            }
+        }
+        let relevant = lines.lazy.filter { $0.appID == game?.id }.prefix(60)
+        let unit = relevant.count == 1 ? "line" : "lines"
+        out += ["", "Steam Play log · \(relevant.count) matching \(unit)"]
+        out += relevant.map(Self.reportLine)
+        return out.joined(separator: "\n")
     }
 }

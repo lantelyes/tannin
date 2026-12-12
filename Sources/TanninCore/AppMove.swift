@@ -3,10 +3,14 @@ import Foundation
 public enum AppMoveError: Error, CustomStringConvertible {
     case notAnApp(URL)
     case alreadyThere(URL)
+    case incompatible
+    case changed
 
     public var description: String {
         switch self {
         case let .notAnApp(url): "There is no app at \(url.path)."
+        case .incompatible: "Tannin couldn’t verify the app’s identity and version. No apps were replaced."
+        case .changed: "The app in Applications changed. Check both copies and try again."
         case let .alreadyThere(url): "The app is already at \(url.path)."
         }
     }
@@ -20,6 +24,59 @@ public enum AppMoveError: Error, CustomStringConvertible {
 public struct AppMove: Sendable {
     /// Sets an older copy aside and says where it went, so it can be put back.
     public typealias Retire = @Sendable (URL) throws -> URL?
+
+    public enum Decision: Equatable, Sendable {
+        case install
+        case openInstalled(installed: String, incoming: String)
+        case replace(installed: String, incoming: String)
+    }
+
+    /// Read the actual metadata on disk. Bundle can cache a previous copy at the same URL.
+    private struct Version {
+        var release: String
+        var build: String
+        var label: String { release == build ? release : "\(release) (\(build))" }
+
+        init(_ url: URL) throws {
+            guard (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+                  let data = try? Data(contentsOf: url.appending(path: "Contents/Info.plist")),
+                  let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+                  plist["CFBundleIdentifier"] as? String == "io.github.lantelyes.Tannin",
+                  let name = plist["CFBundleShortVersionString"] as? String,
+                  let number = plist["CFBundleVersion"] as? String,
+                  [name, number].allSatisfy({ $0.range(of: #"^[0-9]+(?:\.[0-9]+)*$"#, options: .regularExpression) != nil })
+            else { throw AppMoveError.incompatible }
+            release = name
+            build = number
+        }
+
+        func newer(than other: Version) -> Bool {
+            for (a, b) in [(release, other.release), (build, other.build)] {
+                let left = a.split(separator: ".")
+                let right = b.split(separator: ".")
+                for index in 0..<max(left.count, right.count) {
+                    let x = index < left.count ? String(left[index]) : "0"
+                    let y = index < right.count ? String(right[index]) : "0"
+                    let order = x.compare(y, options: .numeric)
+                    if order != .orderedSame { return order == .orderedDescending }
+                }
+            }
+            return false
+        }
+    }
+
+    public func decision() throws -> Decision {
+        try decision(incoming: source)
+    }
+
+    private func decision(incoming: URL) throws -> Decision {
+        let incoming = try Version(incoming)
+        guard FileManager.default.fileExists(atPath: destination.path) else { return .install }
+        let installed = try Version(destination)
+        return incoming.newer(than: installed)
+            ? .replace(installed: installed.label, incoming: incoming.label)
+            : .openInstalled(installed: installed.label, incoming: incoming.label)
+    }
 
     public struct Placed: Sendable {
         public let app: URL
@@ -53,7 +110,7 @@ public struct AppMove: Sendable {
 
     /// Copies the app into the folder and clears the mark macOS puts on downloads, which the copy would
     /// otherwise carry with it. An older copy in the folder is set aside.
-    public func place() throws -> Placed {
+    public func place(approved: Decision = .install) throws -> Placed {
         let files = FileManager.default
         guard source.pathExtension == "app", files.fileExists(atPath: source.path) else {
             throw AppMoveError.notAnApp(source)
@@ -61,6 +118,8 @@ public struct AppMove: Sendable {
         guard source.standardizedFileURL.path != destination.standardizedFileURL.path else {
             throw AppMoveError.alreadyThere(destination)
         }
+        guard try decision() == approved else { throw AppMoveError.changed }
+        if case .openInstalled = approved { throw AppMoveError.changed }
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
 
         let staging = folder.appending(path: ".\(source.lastPathComponent).moving-\(UUID().uuidString)")
@@ -68,7 +127,8 @@ public struct AppMove: Sendable {
         do {
             try files.copyItem(at: source, to: staging)
             _ = try? Shell.run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", staging.path])
-            if files.fileExists(atPath: destination.path) {
+            guard try decision(incoming: staging) == approved else { throw AppMoveError.changed }
+            if case .replace = approved {
                 replaced = try retire(destination)
             }
             try files.moveItem(at: staging, to: destination)

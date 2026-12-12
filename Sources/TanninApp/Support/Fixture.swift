@@ -46,10 +46,42 @@ struct Fixture {
     var wantedEngines: [String: EngineSpec] = [:]
     /// Set to show the Add D3DMetal sheet, in this state.
     var d3dMetalAdd: D3DMetalAdd?
+    var rendererReview: RendererReview?
+
+    enum Preview {
+        case draft, saving, starting, failed, noSteamResponse, search, noResults, report, waiting
+    }
+    var preview: Preview?
+    var wineReview: WineImpact?
+    var expandedReview = false
 
     /// Every drawn state of the main window, by the name its picture is saved under.
     static var mainWindowScenarios: [(name: String, fixture: Fixture)] {
         [
+            ("menu-ready", Fixture(status: ready, library: threeGames, selection: .game(lego.appID), runningGames: [silentHunter.appID])),
+            ("menu-busy", Fixture(status: ready, library: threeGames, selection: .game(lego.appID),
+                                  runningGames: [silentHunter.appID], preview: .waiting)),
+            ("menu-downloading", Fixture(status: ready, library: threeGames, selection: .game(lego.appID),
+                                        engineProgress: downloading, runningGames: [silentHunter.appID], preview: .failed)),
+            ("menu-paused", Fixture(status: ready, library: threeGames, selection: .game(lego.appID),
+                                   engineProgress: paused, runningGames: [silentHunter.appID], preview: .failed)),
+            ("menu-starting", Fixture(status: ready, library: threeGames, selection: .game(lego.appID),
+                                     runningGames: [silentHunter.appID], preview: .starting)),
+            ("menu-saving", Fixture(status: ready, library: threeGames, selection: .game(lego.appID),
+                                   runningGames: [silentHunter.appID], preview: .saving)),
+            ("menu-attention", Fixture(status: ready, library: library, selection: .steamPlay, upkeep: [.graphicsLayers],
+                                      upkeepProgress: .failed(.graphicsLayers, "Try again."))),
+            ("game-edited", Fixture(status: ready, library: library, selection: .game(lego.appID), preview: .draft)),
+            ("game-launching", Fixture(status: ready, library: library, selection: .game(lego.appID), preview: .starting)),
+            ("game-failed", Fixture(status: ready, library: library, selection: .game(lego.appID), preview: .failed)),
+            ("game-handoff", Fixture(status: ready, library: library, selection: .game(lego.appID), preview: .noSteamResponse)),
+            ("game-waiting", Fixture(status: ready, library: threeGames, selection: .game(lego.appID),
+                                     runningGames: [silentHunterInstalled.appID], preview: .waiting)),
+            ("game-long-title", Fixture(status: ready, library: Library(installed: [longTitle], notInstalled: []),
+                                        selection: .game(longTitle.appID), preview: .draft)),
+            ("library-match", Fixture(status: ready, library: library, selection: .game(silentHunter.appID), preview: .search)),
+            ("library-no-results", Fixture(status: ready, library: library, selection: .game(lego.appID), preview: .noResults)),
+            ("game-installing", installingPreview),
             ("game", Fixture(status: ready, library: library, selection: .game(lego.appID), layerUsage: [lego.appID: .d3dMetal])),
             ("game-d3dmetal", chosen("NOTPROTON_ENV_TANNIN_LAYER=d3dmetal D3DM_ENABLE_METALFX=1 D3DM_MAX_FPS=60 %command%", ran: .d3dMetal)),
             ("game-dxmt", chosen("NOTPROTON_RUNNER_VARIANT=tannin-dxmt-1123 DXMT_CONFIG=d3d11.preferredMaxFrameRate=60 %command%", ran: .dxmt)),
@@ -62,6 +94,7 @@ struct Fixture {
             ("profile-setup-off", profileSetupFixture(.off)),
             ("profile-setup-retry", profileSetupFixture(.install(.wine1123, bytes: 296_000_000), retry: true)),
             ("game-profile-rdr2", profileSetupFixture(.ready)),
+            ("game-profile-default-wine", readyWithDefaultWine),
             ("game-profile-default", Fixture(status: ready, library: library, selection: .game(lego.appID))),
             ("game-never-run", Fixture(status: ready, library: library, selection: .game(lego.appID))),
             ("game-32-bit", thirtyTwoBit(ran: .dxmt)),
@@ -71,8 +104,18 @@ struct Fixture {
             ("steam-play", Fixture(status: ready, library: library, selection: .steamPlay)),
             ("steam-play-off", Fixture(status: steamPlayOff, library: library, selection: .steamPlay)),
             ("steam-play-steam-moved", Fixture(status: steamUpdated, library: library, selection: .steamPlay)),
+            ("steam-play-release-checking", Fixture(status: steamUpdated, library: library, selection: .steamPlay, updates: .checking)),
+            ("steam-play-release-available", Fixture(status: steamUpdated, library: library, selection: .steamPlay, updates: newer)),
+            ("steam-play-release-offline", Fixture(status: steamUpdated, library: library, selection: .steamPlay, updates: offline)),
+            ("steam-play-release-current", Fixture(status: steamUpdated, library: library, selection: .steamPlay, updates: .upToDate)),
+            ("steam-play-waiting", Fixture(status: status(addonLoaded: nil), library: library, selection: .steamPlay)),
             ("steam-play-other-tool", Fixture(status: status(steamPlay: .foreign("/usr/local/lib/other.dylib")), library: library, selection: .steamPlay)),
             ("steam-play-setup-unfinished", Fixture(status: nothingInstalled, library: .empty, selection: .steamPlay, engines: noEngine)),
+            ("steam-play-one-left", Fixture(status: ready, library: library, selection: .steamPlay, upkeep: [.gameProfiles], upkeepProgress: .completed(.graphicsLayers))),
+            ("profile-sidebar", Fixture(status: ready, library: library, selection: .game(lego.appID), upkeep: [.gameProfiles])),
+            ("steam-play-mixed", Fixture(status: ready, library: library, selection: .steamPlay, upkeep: [.graphicsLayers, .gameProfiles])),
+            ("steam-play-superseded", Fixture(status: ready, library: library, selection: .steamPlay,
+                    upkeep: [.graphicsLayers, .gameProfiles], upkeepProgress: .failed(.gameProfiles, "Steam was still running."))),
             ("profile-registration", Fixture(status: ready, library: library, selection: .steamPlay, upkeep: [.gameProfiles])),
             ("profile-registration-working", Fixture(status: ready, library: library, selection: .steamPlay, upkeep: [.gameProfiles],
                                                      upkeepProgress: .working(.gameProfiles))),
@@ -90,10 +133,18 @@ struct Fixture {
             ("steam-play-update-working", updating(.working(.steamPlay))),
             ("steam-play-update-finished", Fixture(status: ready(on: .wine1119), library: library, selection: .steamPlay, upkeepProgress: .finished,
                                                    engines: earlierEngines)),
-            ("steam-play-update-failed", updating(.failed(.steamPlay, SteamAddonError.notPermitted.description))),
+            ("steam-play-update-failed", updating(.permissionDenied(.steamPlay))),
             ("update-sidebar", updating(nil, selection: .game(lego.appID))),
             ("renderers-update", updating(nil, selection: .renderers)),
             ("steam-play-newer-steam", Fixture(status: status(steamBuild: "1796257707"), library: library, selection: .steamPlay)),
+            ("renderers-vulkan", vulkanInventory),
+            ("wine-review-short", wineReview([lego])),
+            ("wine-review-long", wineReview([lego, longTitle] + (1...12).map {
+                LibraryGame(appID: String(92000 + $0), name: "Game \($0)", install: .installed)
+            }, replaceBackup: true)),
+            ("wine-review-expanded", wineReview([lego], staying: [longTitle, specOpsInstalled])),
+            ("wine-review-blocked", wineReview([rdr2], blocked: true)),
+            ("wine-review-empty", wineReview([])),
             ("renderers", Fixture(status: ready, library: threeGames, selection: .renderers, layerUsage: threeGamesUsage, engines: oneEngineThreeGames)),
             ("renderers-no-d3dmetal", Fixture(status: noToolkit, library: threeGames, selection: .renderers, layerUsage: threeGamesUsage,
                                               engines: oneEngineThreeGames)),
@@ -108,10 +159,23 @@ struct Fixture {
                                                   d3dMetalAdd: .failed(GPTKError.notApple("").description))),
             ("d3dmetal-sheet-wrong-image", Fixture(status: noToolkit, library: library, selection: .renderers,
                                                    d3dMetalAdd: .failed(GPTKError.notAToolkit("").description))),
-            ("d3dmetal-sheet-replace", Fixture(status: ready, library: library, selection: .renderers, d3dMetalAdd: .idle)),
+            ("d3dmetal-sheet-wait", Fixture(status: status(d3dMetal: "3.0"), library: library, selection: .renderers,
+                engines: twoEngines, runningGames: [lego.appID], d3dMetalAdd: .idle, rendererReview: RendererReview(
+                    source: URL(fileURLWithPath: "/Game_Porting_Toolkit_4.0_beta_3.dmg"), proposed: "4.0b3",
+                    installed: "3.0", engines: [.wine1123, .wine1119]), preview: .waiting)),
+            ("d3dmetal-sheet-replace", Fixture(status: status(d3dMetal: "3.0"), library: library, selection: .renderers,
+                engines: twoEngines, d3dMetalAdd: .idle, rendererReview: RendererReview(
+                    source: URL(fileURLWithPath: "/Game_Porting_Toolkit_4.0_beta_3.dmg"), proposed: "4.0b3",
+                    installed: "3.0", engines: [.wine1123, .wine1119]))),
             ("game-wine", wineVersion(pin: nil)),
             ("game-wine-pinned", wineVersion(pin: .wine1119)),
+            ("game-two-notices", {
+                var fixture = wineVersion(pin: .wine1119, justMoved: true)
+                fixture.refusedScreenSize = [lego.appID]
+                return fixture
+            }()),
             ("game-wine-moved", wineVersion(pin: .wine1119, justMoved: true)),
+            ("game-no-notices", wineVersion(pin: .wine1119)),
             ("game-wine-removed", Fixture(status: ready, library: library, selection: .game(lego.appID), layerUsage: [lego.appID: .d3dMetal],
                                           gameEngines: [lego.appID: GameEngine(pin: .wine1119, runsOn: .wine1123)])),
             ("game-d3dmetal-removed", Fixture(status: noToolkit, library: Library(installed: [legoOnD3DMetal], notInstalled: [silentHunter, specOps]),
@@ -120,8 +184,11 @@ struct Fixture {
                                                selection: .game(lego.appID), neededDirect3D12: [lego.appID])),
             ("game-wine-fetching", Fixture(status: ready, library: library, selection: .game(lego.appID), layerUsage: [lego.appID: .d3dMetal],
                                            engineProgress: downloading, wantedEngines: [lego.appID: .wine1119])),
-            ("game-wine-fetch-paused", Fixture(status: ready, library: library, selection: .game(lego.appID), layerUsage: [lego.appID: .d3dMetal],
-                                               engineProgress: paused, wantedEngines: [lego.appID: .wine1119])),
+            ("game-wine-fetch-paused", Fixture(status: ready(on: .wine1119), library: library, selection: .game(lego.appID),
+                engines: earlierEngines, engineProgress: EngineProgress(spec: .wine1123, download: DownloadProgress(
+                    name: EngineSpec.wine1123.pin.name, received: 212_000_000, total: EngineSpec.wine1123.pin.size,
+                    isVerifying: false), isPaused: true),
+                gameEngines: [lego.appID: GameEngine(pin: nil, runsOn: .wine1119)], wantedEngines: [lego.appID: .wine1123])),
             ("game-wine-arrived", Fixture(status: ready, library: library, selection: .game(lego.appID), layerUsage: [lego.appID: .d3dMetal],
                                           engines: twoEngines, gameEngines: [lego.appID: GameEngine(pin: nil, runsOn: .wine1123)],
                                           wantedEngines: [lego.appID: .wine1119])),
@@ -130,6 +197,10 @@ struct Fixture {
             ("game-fixed-window-notice", fixedWindow(size: nil, refused: true)),
             ("game-fixed-window-never-started", fixedWindow(size: nil, started: false)),
             ("game-fixed-window-running", fixedWindow(size: .usual, running: true)),
+            ("logs-profile-update", profileReport(lines: 60)),
+            ("logs-short", profileReport(lines: 3)),
+            ("logs-empty", Fixture(status: ready, library: .empty, selection: .logs, preview: .report)),
+            ("logs-review", Fixture(status: ready, library: library, logLines: log, selection: .logs, preview: .report)),
             ("logs", Fixture(status: ready, library: library, logLines: log, selection: .logs)),
             ("empty", Fixture(status: ready, library: .empty, selection: nil)),
             ("not-installed", Fixture(status: ready, library: library, selection: .game(silentHunter.appID))),
@@ -171,6 +242,10 @@ struct Fixture {
             ("setup-before", window(setupStates())),
             ("setup", window(setupStates(), progress: engine(312_000_000))),
             ("setup-last-step", window(lastStep)),
+            ("setup-reopen", window(setupDone, status: ready, steamPlay: .reopenFailed)),
+            ("setup-registration", window(setupDone, status: ready, steamPlay: .registrationFailed("Steam Play couldn’t register game profiles."))),
+            ("setup-done-installed", window(setupDone, status: ready, library: library)),
+            ("setup-done-installing", window(setupDone, status: ready, library: installingPreview.library)),
             ("setup-done", window(setupDone, status: noToolkit)),
             // The wait, phase by phase.
             ("setup-before-rosetta", window(noRosetta)),
@@ -330,7 +405,7 @@ struct Fixture {
                 selection: .game(specOpsInstalled.appID), layerUsage: [specOpsInstalled.appID: ran])
     }
 
-    private static let newer = UpdateStatus.available(version: "0.2.1")
+    private static let newer = UpdateStatus.available(version: "0.11.1")
     private static let offline = UpdateStatus.failed("Your Mac appears to be offline.")
 
     private static func steamMoved(_ updates: UpdateStatus) -> Fixture {
@@ -344,6 +419,13 @@ struct Fixture {
                     is32Bit: is32Bit, art: GameArt(appID: appID, paths: .live))
     }
 
+    private static var installingPreview: Fixture {
+        let title = game("15210", "Silent Hunter III", install: .installing)
+        return Fixture(status: ready, library: Library(installed: [title], notInstalled: []), selection: .game(title.appID))
+    }
+
+    private static let longTitle = game("987654321", "The Adventures of a Very Small Boat in a Very Large Ocean — Anniversary Edition",
+                                        install: .installed, is32Bit: false)
     private static let lego = game("1544360", "LEGO® Builder's Journey", install: .installed, size: 4_322_970_119,
                                    options: "D3DM_ENABLE_METALFX=1 D3DM_MAX_FPS=60 DXMT_CONFIG=d3d11.preferredMaxFrameRate=60 %command%", is32Bit: false)
     private static let legoCapped = game("1544360", "LEGO® Builder's Journey", install: .installed, size: 4_322_970_119,
@@ -374,6 +456,57 @@ struct Fixture {
         }
         if retry { fixture.profileIssues[id] = .download }
         return fixture
+    }
+
+    /// The same game after the setup card disappears, with no Wine pin or extra Wine caption.
+    private static var readyWithDefaultWine: Fixture {
+        let game = game("1174180", "Red Dead Redemption 2", install: .installed, size: 128_320_000_000,
+                        options: "MTL_HUD_ENABLED=1 %command%", is32Bit: false)
+        let id = game.appID
+        var fixture = Fixture(status: ready(on: .wine1123), library: Library(installed: [game], notInstalled: []),
+                              selection: .game(id))
+        fixture.profileReadiness[id] = .ready
+        fixture.gameEngines[id] = GameEngine(pin: nil, runsOn: .wine1123)
+        fixture.gamesWithEnvironment = [id]
+        fixture.engines[0] = EngineRow(spec: .wine1123, isInstalled: true, isDefault: true, games: [id], size: 1_300_000_000)
+        return fixture
+    }
+
+    private static var vulkanInventory: Fixture {
+        var fixture = readyWithDefaultWine
+        fixture.library = Library(installed: fixture.library.installed + [lego], notInstalled: [])
+        fixture.selection = .renderers
+        fixture.engines[0] = EngineRow(spec: .wine1123, isInstalled: true, isDefault: true,
+                                       games: [rdr2.appID, lego.appID], size: 1_300_000_000)
+        return fixture
+    }
+
+    private static func profileReport(lines: Int) -> Fixture {
+        var fixture = readyWithDefaultWine
+        fixture.selection = .logs
+        fixture.profileReadiness[rdr2.appID] = .update
+        fixture.logLines = (0..<lines).map {
+            LogLine(id: $0, time: String(format: "23:53:%02d", $0), level: .info, source: "launch", message: "app 1174180 running")
+        }
+        fixture.preview = .report
+        return fixture
+    }
+
+    private static func wineReview(_ games: [LibraryGame], staying: [LibraryGame] = [],
+                                   blocked: Bool = false, replaceBackup: Bool = false) -> Fixture {
+        let library = Library(installed: games + staying, notInstalled: [])
+        let backup = EnvironmentCopy.Info(made: Date(timeIntervalSince1970: 1_794_980_400), fromWine: "11.19", toWine: "11.23")
+        let moving = games.map { game in
+            WineImpact.Entry(id: game.appID, wine: .wine1123, assignment: blocked ? .profile : .followsDefault,
+                             hasEnvironment: true, backup: replaceBackup && game.appID == lego.appID ? backup : nil)
+        }
+        let pinned = staying.map { game in
+            WineImpact.Entry(id: game.appID, wine: .wine1123, assignment: .pinned, hasEnvironment: true, backup: nil)
+        }
+        let impact = WineImpact(operation: blocked ? .remove : .makeDefault, version: blocked ? .wine1123 : .wine1119,
+                                fallback: blocked ? .wine1119 : .wine1123, entries: moving + pinned)
+        return Fixture(status: ready, library: library, selection: .renderers, engines: twoEngines,
+                       wineReview: impact, expandedReview: !staying.isEmpty)
     }
 
     private static let rdr2 = game("1174180", "Red Dead Redemption 2", install: .installed)

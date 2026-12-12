@@ -123,14 +123,14 @@ public struct ProfileSetup: Sendable {
         else if FileManager.default.fileExists(atPath: record.path) { try FileManager.default.removeItem(at: record) }
     }
 
-    public func run(_ id: String, context: WorkContext, stage: @Sendable (ProfileSetupStage) -> Void) throws {
+    public func run(_ id: String, context: WorkContext, reviewedBackup: EnvironmentCopy.Info? = nil, stage: @Sendable (ProfileSetupStage) -> Void) throws {
         try GameProfile.validateAppID(id)
         try ProfileRuntime.lock(store.root.appending(path: "setup.lock")) {
-            try runLocked(id, context: context, stage: stage)
+            try runLocked(id, context: context, reviewedBackup: reviewedBackup, stage: stage)
         }
     }
 
-    private func runLocked(_ id: String, context: WorkContext, stage: @Sendable (ProfileSetupStage) -> Void) throws {
+    private func runLocked(_ id: String, context: WorkContext, reviewedBackup: EnvironmentCopy.Info?, stage: @Sendable (ProfileSetupStage) -> Void) throws {
         let state = inspect([id])[id]
         if state == .ready { return }
         if case .blocked(let message) = state { throw ProfileError(message) }
@@ -198,9 +198,18 @@ public struct ProfileSetup: Sendable {
             try ProfileAuthoring.write(checkpoint, to: file)
             previous = checkpoint
             guard let from = engines.engine(for: id) else { throw EngineStoreError.isTheOnlyOne }
+            if from != required, checkpoint.backedUp {
+                let copies = EnvironmentCopy(paths: paths)
+                if copies.environment(appID: id) != nil, copies.info(appID: id)?.setupID != checkpoint.backupID {
+                    throw ProfileError("The backup changed after setup paused. Check the Windows environment before resuming.")
+                }
+            }
             if from != required && !checkpoint.backedUp {
                 let copies = EnvironmentCopy(paths: paths)
                 if copies.info(appID: id)?.setupID != checkpoint.backupID {
+                    guard copies.info(appID: id) == reviewedBackup else {
+                        throw ProfileError("The backup changed. Review it before setting up this game.")
+                    }
                     try copies.make(appID: id, from: from, to: required, setupID: checkpoint.backupID)
                 }
                 checkpoint.backedUp = true

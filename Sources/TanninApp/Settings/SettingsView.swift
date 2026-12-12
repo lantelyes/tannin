@@ -10,10 +10,10 @@ struct SettingsView: View {
             Section {
                 Toggle(isOn: $showMenuBarItem) {
                     Text("Show Tannin in the Menu Bar")
-                    Text("See Steam Play’s status and start games from the menu bar.")
+                    Text("Launch games and check Steam Play.")
                 }
             }
-            Section("Updates") {
+            Section("Tannin Updates") {
                 if updates.canUpdate {
                     Toggle(isOn: $updates.checksAutomatically) {
                         Text("Check for Updates Automatically")
@@ -27,7 +27,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440)
+        .frame(width: 470)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

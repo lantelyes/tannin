@@ -5,13 +5,14 @@ import TanninCore
 /// and the button that installs one. Only engines that come with this Tannin are listed.
 struct EnginesSection: View {
     @Environment(AppModel.self) private var model
-    @State private var removing: EngineRow?
-    @State private var isRemoving = false
-    @State private var makingDefault: EngineRow?
-    @State private var isMakingDefault = false
+    @State private var review: Review?
+    private struct Review: Identifiable {
+        let id = UUID()
+        let impact: WineImpact
+    }
 
     var body: some View {
-        Section("Engines") {
+        Section("Wine Versions") {
             ForEach(model.engines) { row in
                 LabeledContent {
                     control(row)
@@ -25,19 +26,20 @@ struct EnginesSection: View {
                 }
             }
         }
-        .confirmationDialog(removing.map { "Remove \($0.spec.title)?" } ?? "", isPresented: $isRemoving, presenting: removing) { row in
-            Button("Remove", role: .destructive) { Task { await model.removeEngine(row.spec) } }
-            Button("Cancel", role: .cancel) {}
-        } message: { row in
-            Text(removalMessage(row))
+        .onChange(of: model.previewImpact, initial: true) { _, impact in
+            guard model.fixtureActive else { return }
+            review = impact.map { Review(impact: $0) }
         }
-        .confirmationDialog(makingDefault.map { "Make \($0.spec.title) the default?" } ?? "", isPresented: $isMakingDefault, presenting: makingDefault) { row in
-            Button(model.status?.steamRunning == true ? "Quit Steam and Make Default" : "Make Default") {
-                Task { await model.makeDefaultEngine(row.spec) }
+        .sheet(item: $review) { item in
+            WineChangeSheet(impact: item.impact, initiallyExpanded: model.previewExpanded)
+        }
+    }
+
+    private func request(_ spec: EngineSpec, _ operation: WineImpact.Operation) {
+        Task {
+            if let impact = await model.reviewWineChange(spec, operation: operation) {
+                review = Review(impact: impact)
             }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("Games without their own Wine version will switch to it. Tannin backs up each game’s Windows environment first, so you can restore it. Steam will quit and reopen.")
         }
     }
 
@@ -60,17 +62,16 @@ struct EnginesSection: View {
         } else if row.isInstalled {
             Text(installedCaption(row))
         } else if row.spec == .forSetup, !setupHasInstalledAnEngine {
-            Text("\(row.spec.note) Setup downloads it.")
+            Text("Included in setup.")
         } else {
-            Text("\(row.spec.note) \(row.spec.downloadSize) to download.")
+            Text("\(row.spec.downloadSize) to download.")
         }
     }
 
     private func installedCaption(_ row: EngineRow) -> String {
         var facts = [row.games.count.gamesPhrase]
         if let size = row.size { facts.append(size.formatted(.byteCount(style: .file))) }
-        let line = facts.joined(separator: " · ")
-        return row.isDefault ? "The default. " + line : line
+        return facts.joined(separator: " · ")
     }
 
     @ViewBuilder private func control(_ row: EngineRow) -> some View {
@@ -90,40 +91,19 @@ struct EnginesSection: View {
                     .disabled(model.isBusy || !setupHasInstalledAnEngine)
             }
         } else {
-            StateLabel("Installed", .ok)
-            Menu("More", systemImage: "ellipsis") {
-                Button("Make Default") {
-                    makingDefault = row
-                    isMakingDefault = true
-                }
-                .disabled(row.isDefault)
+            StateLabel(row.isDefault ? "Default" : "Installed", .ok)
+            Menu("More options for \(row.spec.title)", systemImage: "ellipsis") {
+                Button("Make Default…") { request(row.spec, .makeDefault) }
+                    .disabled(row.isDefault)
                 Button("Show in Finder") { model.showEngineInFinder(row.spec) }
                 Divider()
-                Button("Remove…") {
-                    removing = row
-                    isRemoving = true
-                }
-                .disabled(row.isDefault)
+                Button("Remove…") { request(row.spec, .remove) }
+                    .disabled(row.isDefault)
             }
             .labelStyle(.iconOnly)
             .menuIndicator(.hidden)
             .fixedSize()
             .disabled(model.isBusy)
         }
-    }
-
-    /// Names the games that will move, as the board draws it.
-    private func removalMessage(_ row: EngineRow) -> String {
-        let fallback = model.engines.first(where: \.isDefault)?.spec.title ?? "the default"
-        let names = row.games.compactMap { model.library.game($0)?.name }
-        var parts: [String] = []
-        if !names.isEmpty {
-            let list = ListFormatter.localizedString(byJoining: names)
-            parts.append("\(list) will switch to \(fallback). Tannin backs up \(names.count == 1 ? "its" : "each game’s") Windows environment first.")
-            parts.append("Steam will quit and reopen, and \(row.spec.title) moves to the Trash.")
-        } else {
-            parts.append("\(row.spec.title) moves to the Trash.")
-        }
-        return parts.joined(separator: " ")
     }
 }

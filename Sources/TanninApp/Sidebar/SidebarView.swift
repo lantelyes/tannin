@@ -9,15 +9,11 @@ struct SidebarView: View {
 
     private var isSearching: Bool { !model.search.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    private func matching(_ games: [LibraryGame]) -> [LibraryGame] {
-        guard isSearching else { return games }
-        return games.filter { $0.name.localizedStandardContains(model.search) }
-    }
-
     var body: some View {
         @Bindable var model = model
-        let installed = matching(model.library.installed)
-        let notInstalled = matching(model.library.notInstalled)
+        let matches = model.library.matching(model.search)
+        let installed = matches.installed
+        let notInstalled = matches.notInstalled
 
         ScrollViewReader { proxy in
             list(installed: installed, notInstalled: notInstalled)
@@ -35,14 +31,19 @@ struct SidebarView: View {
     private func list(installed: [LibraryGame], notInstalled: [LibraryGame]) -> some View {
         @Bindable var model = model
         return List(selection: $model.selection) {
-            Section("Windows Games") {
-                ForEach(installed) { game in
-                    GameRow(game: game).tag(SidebarSelection.game(game.appID))
+            if !installed.isEmpty || !isSearching {
+                Section("Windows Games") {
+                    ForEach(installed) { game in
+                        GameRow(game: game).tag(SidebarSelection.game(game.appID))
+                    }
+                    if installed.isEmpty {
+                        Text("None installed").foregroundStyle(.secondary).selectionDisabled()
+                    }
                 }
-                if installed.isEmpty {
-                    Text(isSearching ? "No results" : "None installed")
-                        .foregroundStyle(.secondary)
-                        .selectionDisabled()
+            } else if notInstalled.isEmpty {
+                Section {
+                    Text("No games found").foregroundStyle(.secondary).selectionDisabled()
+                    Button("Clear Search") { model.search = "" }.selectionDisabled()
                 }
             }
 
@@ -65,11 +66,10 @@ struct SidebarView: View {
                 }
             }
 
-            if !isSearching {
-                Section("Tannin") {
+            Section("Tannin") {
                     HStack {
                         Label("Steam Play", systemImage: "play.rectangle")
-                        if model.problem?.isWarning == true {
+                        if model.steamPlayWarning {
                             Spacer(minLength: 0)
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.orange)
@@ -81,7 +81,6 @@ struct SidebarView: View {
                         .tag(SidebarSelection.renderers)
                     Label("Logs", systemImage: "doc.text")
                         .tag(SidebarSelection.logs)
-                }
             }
         }
         // A bar, not a plain inset: the system fades the list out underneath it.

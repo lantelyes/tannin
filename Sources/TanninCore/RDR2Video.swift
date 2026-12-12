@@ -38,6 +38,16 @@ struct RDR2Video {
     return Int(raw)
   }
 
+  /// Requested by the saved game settings. This file cannot confirm macOS window coverage.
+  var requestedDisplay: String? {
+    guard let mode = number("windowed"), (0...2).contains(mode),
+      let width = number("screenWidth"), width > 0,
+      let height = number("screenHeight"), height > 0
+    else { return nil }
+    let description = mode == 0 ? "Fullscreen" : "Windowed or borderless"
+    return "\(description) · \(width) × \(height)"
+  }
+
   /// Wine uses points unless the bridge enables Retina before starting the prefix.
   /// On a notched display, the 16:10 mode can leave the Dock above the game.
   func fullscreenHeight(panel: CGSize?) -> Int? {

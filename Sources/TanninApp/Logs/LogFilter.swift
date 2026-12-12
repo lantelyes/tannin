@@ -16,7 +16,7 @@ enum LogFilter: String, CaseIterable, Identifiable {
     func includes(_ line: LogLine) -> Bool {
         switch self {
         case .all: true
-        case .warnings: line.level != .info
+        case .warnings: line.level == .warning
         case .errors: line.level == .error
         }
     }

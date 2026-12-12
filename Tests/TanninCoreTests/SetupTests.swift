@@ -316,7 +316,7 @@ final class ProgressLog: @unchecked Sendable {
 
         // A damaged file was removed, so nothing of it is left to count.
         let damaged = SetupFailure(DownloadError.wrongHash(name: "x", expected: "a", actual: "b"), during: running)
-        #expect(damaged.message == "The download was incomplete, so Tannin deleted it. Try again.")
+        #expect(damaged.message == "Tannin deleted the incomplete download.")
         #expect(phase(usual, failure: damaged) == .failed(damaged.message, SetupWork(stage: .engineDownload, fraction: 0, received: nil, total: nil)))
 
         let rosetta = SetupFailure(Cancelled(), during: SetupProgress(step: .rosetta))

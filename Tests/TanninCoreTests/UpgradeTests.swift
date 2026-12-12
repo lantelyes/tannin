@@ -301,9 +301,14 @@ private struct Home {
         #expect(upkeep.plan() == [.steamPlay])
         #expect(upkeep.steamPlayDownloadBytes() == (Pins.notProton.size ?? 0) + (Pins.engine1119.size ?? 0))
 
-        // A download that is already here is not counted again.
+        // A zero-byte file still needs a download. Only a complete cached file can be excluded.
         try FileManager.default.createDirectory(at: paths.downloads, withIntermediateDirectories: true)
-        try Data().write(to: paths.downloads.appending(path: Pins.notProton.name))
+        let cache = paths.downloads.appending(path: Pins.notProton.name)
+        try Data().write(to: cache)
+        #expect(upkeep.steamPlayDownloadBytes() == (Pins.notProton.size ?? 0) + (Pins.engine1119.size ?? 0))
+        let file = try FileHandle(forWritingTo: cache)
+        try file.truncate(atOffset: UInt64(try #require(Pins.notProton.size)))
+        try file.close()
         #expect(upkeep.steamPlayDownloadBytes() == Pins.engine1119.size)
 
         // The record says what is really there, not what this Tannin would install.

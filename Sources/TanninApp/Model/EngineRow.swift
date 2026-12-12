@@ -18,13 +18,19 @@ struct EngineProgress: Equatable {
     var download: DownloadProgress?
     var isPaused = false
 
-    /// "Downloading. 212 MB of 461 MB.", with the words to begin with left to the place that shows it.
-    func caption(working: String = "Downloading") -> String {
-        guard let download else { return isPaused ? "Paused." : "Starting…" }
-        if download.isVerifying { return "Verifying and unpacking the download…" }
-        let received = download.received.megabytes
-        let amount = download.total.map { "\(received) of \($0.megabytes)" } ?? received
-        return isPaused ? "Paused at \(amount)." : "\(working). \(amount)."
+    /// The Engines page already labels each version. A game page also needs to identify the transfer target.
+    func caption(includeVersion: Bool = false) -> String {
+        let label: String
+        if download?.isVerifying == true {
+            return includeVersion ? "Verifying and unpacking \(spec.title)…" : "Verifying and unpacking the download…"
+        } else if isPaused {
+            label = includeVersion ? "\(spec.title) paused" : "Paused"
+        } else {
+            label = includeVersion ? "Downloading \(spec.title)" : "Downloading"
+        }
+        guard let download else { return isPaused ? label : "\(label)…" }
+        let amount = download.total.map { "\(download.received.megabytes) of \($0.megabytes)" } ?? download.received.megabytes
+        return "\(label) · \(amount)"
     }
 
     /// How far along it is, while there is a bar to draw.

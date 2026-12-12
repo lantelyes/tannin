@@ -10,10 +10,12 @@ struct AddD3DMetalSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var isChoosing = false
+    @State private var pickerTicket: UUID?
     @State private var isDropTarget = false
 
     static let applePage = URL(string: "https://developer.apple.com/download/all/?q=game%20porting%20toolkit")!
 
+    private var canChoose: Bool { checking == nil && model.canChooseD3DMetal }
     private var present: String? { model.status?.d3dMetalVersion }
     private var checking: String? {
         if case let .checking(name) = model.d3dMetalAdd { return name }
@@ -25,6 +27,8 @@ struct AddD3DMetalSheet: View {
     }
 
     var body: some View {
+        // Retain the ticket from this presentation, including in a delayed drop callback.
+        let ticket = model.rendererSelection.ticket
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 ComponentTile(kind: .renderer, size: 46)
@@ -45,49 +49,88 @@ struct AddD3DMetalSheet: View {
                 }
                 Divider().padding(.leading, 42)
                 if let checking {
-                    step(2, "Verifying Apple’s signature…", checking, isFileName: true) {
+                    step(2, model.rendererReview == nil ? "Verifying Apple’s signature…" : "Installing D3DMetal…", checking, isFileName: true) {
                         ProgressView().controlSize(.small)
+                    }
+                } else if let review = model.rendererReview {
+                    step(2, "Apple signature verified", review.source.lastPathComponent, isFileName: true) {
+                        Button("Choose Another…") { choose() }
+                            .disabled(!canChoose)
                     }
                 } else {
                     step(2, "Choose the disk image", "Or drag it into this window.") {
-                        Button(problem == nil ? "Choose…" : "Choose Another…") { isChoosing = true }
+                        Button(problem == nil ? "Choose Disk Image…" : "Choose Another…") { choose() }
+                            .disabled(!canChoose)
                             .buttonStyle(.borderedProminent)
                             .keyboardShortcut(.defaultAction)
                     }
                 }
             }
-            .background(.quaternary.opacity(isDropTarget ? 1 : 0.5), in: .rect(cornerRadius: 10))
+            .background(.quaternary.opacity(isDropTarget && canChoose ? 1 : 0.5), in: .rect(cornerRadius: 10))
 
-            if let problem {
-                NoticeRow(symbol: .warning, text: problem)
+            if let problem, model.hasRendererEngine {
+                NoticeRow(symbol: .warning, text: problem, standalone: true)
             }
 
-            Text("Tannin verifies Apple’s signature and copies only D3DMetal.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            if !model.hasRendererEngine {
+                Text("D3DMetal requires Wine. Finish setting up Wine first.")
+            } else if model.waitingForGames {
+                Text(model.gameWaitDescription + ".")
+            } else if let review = model.rendererReview {
+                let destinations = ListFormatter.localizedString(byJoining: review.engines.map(\.title))
+                Text(review.installed.map { "Replace D3DMetal \($0) with \(review.proposed) in \(destinations)." }
+                     ?? "Add D3DMetal \(review.proposed) to \(destinations).")
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if problem == nil {
+                Text("You’ll review the changes before installing.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
 
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .disabled(checking != nil)
+                Button("Cancel", role: .cancel) {
+                    pickerTicket = nil
+                    if model.waitingForGames { model.waitCancelled = true }
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+                .disabled(checking != nil)
+                if let review = model.rendererReview {
+                    Button(review.installed == nil ? "Add D3DMetal" : "Replace D3DMetal",
+                           role: review.installed == nil ? nil : .destructive) {
+                        Task { await model.installD3DMetal(review) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canChoose || isChoosing)
+                }
             }
         }
         .padding(20)
         .frame(width: 460)
-        .interactiveDismissDisabled(checking != nil)
+        .interactiveDismissDisabled(checking != nil || model.waitingForGames)
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.diskImage, .folder]) { result in
-            if case let .success(url) = result { add(url) }
+            guard pickerTicket == ticket else { return }
+            defer { pickerTicket = nil }
+            guard canChoose, case let .success(url) = result else { return }
+            _ = model.checkD3DMetal(from: url, ticket: ticket)
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard checking == nil, let url = urls.first else { return false }
-            add(url)
-            return true
-        } isTargeted: { isDropTarget = $0 }
+            guard canChoose, !isChoosing, urls.count == 1, let url = urls.first else { return false }
+            return model.checkD3DMetal(from: url, ticket: ticket)
+        } isTargeted: { isDropTarget = $0 && canChoose && !isChoosing }
+        .onChange(of: canChoose) { _, allowed in
+            if !allowed {
+                isDropTarget = false
+                pickerTicket = nil
+            }
+        }
     }
 
-    private func add(_ url: URL) {
-        Task { await model.addD3DMetal(from: url) }
+    private func choose() {
+        guard canChoose, !isChoosing else { return }
+        pickerTicket = model.rendererSelection.ticket
+        isChoosing = true
     }
 
     private func step<Trailing: View>(_ number: Int, _ title: String, _ detail: String, isFileName: Bool = false,

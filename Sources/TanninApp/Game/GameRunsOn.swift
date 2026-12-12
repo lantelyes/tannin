@@ -22,6 +22,18 @@ struct GameRunsOn: View {
 
     var body: some View {
         Section("Runs On") {
+            if let state = model.profileReadiness[game.appID] {
+                Picker("Profile", selection: Binding(
+                    get: { ProfileSummary(state).selection },
+                    set: { model.chooseProfile($0 == .optimized, for: game.appID) }
+                )) {
+                    Text(ProfileSummary.Selection.optimized.rawValue).tag(ProfileSummary.Selection.optimized)
+                    Text(ProfileSummary.Selection.standard.rawValue).tag(ProfileSummary.Selection.standard)
+                }
+                .disabled(model.isBusy || state == .recover || state == .reopen || model.runningGames.contains(game.appID))
+            } else {
+                LabeledContent("Profile", value: ProfileSummary(nil).selection.rawValue)
+            }
             wineVersionRow
                 .confirmationDialog(fetching.map { "Install \($0.title)?" } ?? "", isPresented: $isConfirmingFetch, presenting: fetching) { spec in
                     Button("Install") { Task { await model.fetchEngine(spec, for: game.appID) } }
@@ -30,6 +42,7 @@ struct GameRunsOn: View {
                     Text("A \(spec.downloadSize) download. Steam can stay open. When it’s done, Tannin asks before switching \(game.name) to it.")
                 }
             rendererRow
+                .disabled(model.isBusy)
                 .onChange(of: d3dMetalIsAdded) { _, added in
                     // Added from this game's pop-up: the game gets what was picked, and it waits for Save Changes.
                     if added, wantsD3DMetal { draft.layer = .d3dMetal }
@@ -83,11 +96,17 @@ struct GameRunsOn: View {
                         .disabled(download.download?.isVerifying == true)
                 }
             } label: {
-                Text("Wine Version")
-                Text(download.caption(working: "Downloading \(download.spec.title)"))
-                if let fraction = download.fraction {
-                    ProgressView(value: fraction)
-                        .accessibilityLabel("\(download.spec.title) download")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Wine Version")
+                    Text(engine.pinIsInstalled && engine.pin != nil ? engine.runsOn.title : "Default (\(engine.runsOn.wine))")
+                        .foregroundStyle(.secondary)
+                    Text(download.caption(includeVersion: true))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let fraction = download.fraction {
+                        ProgressView(value: fraction)
+                            .accessibilityLabel("\(download.spec.title) download")
+                    }
                 }
             }
         } else if let pin = engine.pin, !engine.pinIsInstalled {
@@ -163,15 +182,23 @@ struct GameRunsOn: View {
     @ViewBuilder private var rendererRow: some View {
         if d3dMetalIsMissing {
             LabeledContent {
-                Button("Add…") { addD3DMetal() }
-                    .disabled(model.isBusy)
+                if model.hasRendererEngine, is32Bit != true {
+                    Button("Add…") { addD3DMetal() }
+                        .disabled(!model.canChooseD3DMetal)
+                }
                 rendererPicker
                     .labelsHidden()
                     .fixedSize()
             } label: {
                 Label {
                     Text("Renderer")
-                    Text("D3DMetal isn’t installed, so this game uses DXMT. Add D3DMetal or choose another renderer.")
+                    if !model.hasRendererEngine {
+                        Text("D3DMetal requires Wine. Finish setting up Wine first.")
+                    } else if is32Bit == true {
+                        Text("D3DMetal requires a 64-bit game. Choose another renderer.")
+                    } else {
+                        Text("D3DMetal isn’t installed, so this game uses DXMT. Add D3DMetal or choose another renderer.")
+                    }
                 } icon: {
                     StatusSymbol.warning.image
                 }
@@ -186,8 +213,9 @@ struct GameRunsOn: View {
             option(.automatic, detail: automaticDetail)
             Divider()
             if d3dMetalIsAdded {
-                option(.d3dMetal, detail: is32Bit == true ? "64-bit games only" : GraphicsLayer.d3dMetal.summary)
-                    .selectionDisabled(is32Bit == true)
+                option(.d3dMetal, detail: !model.hasRendererEngine ? "Requires Wine" :
+                       (is32Bit == true ? "64-bit games only" : GraphicsLayer.d3dMetal.summary))
+                    .selectionDisabled(!model.hasRendererEngine || is32Bit == true)
             }
             option(.dxmt, detail: GraphicsLayer.dxmt.summary)
             option(.dxvk, detail: is32Bit == true ? "64-bit games only" : GraphicsLayer.dxvk.summary)
@@ -196,6 +224,9 @@ struct GameRunsOn: View {
                 // What is not on the Mac comes last, and says so.
                 if is32Bit == true {
                     option(.d3dMetal, detail: "64-bit games only")
+                        .selectionDisabled()
+                } else if !model.hasRendererEngine {
+                    option(.d3dMetal, detail: "Requires Wine")
                         .selectionDisabled()
                 } else if d3dMetalIsMissing {
                     option(.d3dMetal, detail: "From Apple. Not added yet")
@@ -233,13 +264,13 @@ struct GameRunsOn: View {
     }
 
     private func addD3DMetal() {
-        wantsD3DMetal = true
-        model.showD3DMetalSheet()
+        wantsD3DMetal = model.showD3DMetalSheet()
     }
 
     /// What Automatic comes to, in the pop-up.
     private var automaticDetail: String {
-        switch GraphicsLayer.automaticChoice(is32Bit: is32Bit, toolkitAdded: d3dMetalIsAdded) {
+        if model.previewRequestsVulkan(game) { return "The profile requests Vulkan" }
+        return switch GraphicsLayer.automaticChoice(is32Bit: is32Bit, toolkitAdded: d3dMetalIsAdded) {
         case let renderer?: "\(renderer.title) for this game"
         case nil: game.isInstalled ? "Chosen when the game starts" : "Chosen once the game is installed"
         }
@@ -247,8 +278,9 @@ struct GameRunsOn: View {
 
     /// Under the row: what Automatic uses for this game, and what the game ran on last time when its log says.
     private var caption: String? {
+        if draft.layer == .automatic && model.previewRequestsVulkan(game) { return "The profile requests Vulkan." }
         let ran = game.isInstalled ? model.layerUsage[game.appID] : nil
-        let ranSentence = ran.map { "Last ran on \($0.title)." }
+        let ranSentence = ran.map { "Last launch used \($0.title)." }
         guard draft.layer == .automatic else { return ranSentence }
         if ran == .wineOwn {
             return "Last ran on WineD3D, which Direct3D 9 games use."

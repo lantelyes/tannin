@@ -14,6 +14,25 @@ public enum ProfileRuntime {
     return nil
   }
 
+  /// Reuse the launcher's override rules when explaining a bundled Vulkan request.
+  public static func requestsVulkan(_ id: String, options: String, install: URL?, paths: Paths) -> Bool {
+    let store = GameProfileStore(paths: paths)
+    guard store.isEnabled(id), let profile = try? store.effectiveCatalog(id).load(id),
+          profile.fixes.contains(where: {
+            if case let .argument(value) = $0.operation { return value == "-sgadriver=vulkan" }
+            return false
+          }) else { return false }
+    var environment: [String: String] = [:]
+    let args = options.split(whereSeparator: \.isWhitespace).map {
+      String($0).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+    }
+    for arg in args {
+      let pair = arg.split(separator: "=", maxSplits: 1)
+      if pair.count == 2 { environment[String(pair[0])] = String(pair[1]) }
+    }
+    return (try? settings(profile, environment: environment, arguments: args, install: install))?.skipGraphics == false
+  }
+
   /// Caller-owned settings win. A recipe's legacy aliases follow its current variant for this launch only.
   public static func settings(
     _ profile: ResolvedGameProfile, environment: [String: String], arguments: [String],

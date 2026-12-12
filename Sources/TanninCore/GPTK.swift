@@ -11,9 +11,9 @@ public enum GPTKError: Error, CustomStringConvertible {
         case .notAToolkit:
             return "This disk image doesn’t contain D3DMetal. Choose Apple’s Game Porting Toolkit."
         case .notApple:
-            return "This copy of D3DMetal isn’t signed by Apple, so Tannin didn’t install it."
+            return "Tannin couldn’t verify Apple’s signature. Nothing was installed. Download a new copy from Apple."
         case .notImported: return "D3DMetal hasn't been added. Run: tannin d3dmetal add <disk image>"
-        case .runnerMissing: return "The runner hasn't been built. Run: tannin runner build"
+        case .runnerMissing: return "D3DMetal requires Wine. Finish setting up Wine first."
         }
     }
 }
@@ -88,16 +88,20 @@ public struct GPTK: Sendable {
         for toolkit in imported() { try disposal.run(folder(of: toolkit)) }
     }
 
-    /// Imports from Apple's disk image (outer or inner) or from an already opened folder.
-    @discardableResult
-    public func importToolkit(from source: URL) throws -> Imported {
+    /// Mounted URLs never escape this scope. Inspecting a drop leaves no installed files.
+    private func withVerifiedSource<T>(_ source: URL, body: (URL, String) throws -> T) throws -> T {
         var mounted: [URL] = []
         defer { for mount in mounted.reversed() { _ = try? Shell.run("/usr/bin/hdiutil", ["detach", mount.path]) } }
 
         func attach(_ image: URL) throws -> URL {
             let mountPoint = FileManager.default.temporaryDirectory.appending(path: "tannin-gptk-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: mountPoint, withIntermediateDirectories: true)
-            try Shell.check("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mountPoint.path, image.path])
+            do {
+                try Shell.check("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mountPoint.path, image.path])
+            } catch {
+                try? FileManager.default.removeItem(at: mountPoint)
+                throw GPTKError.notAToolkit(source.path)
+            }
             mounted.append(mountPoint)
             return mountPoint
         }
@@ -125,6 +129,27 @@ public struct GPTK: Sendable {
         let framework = lib.appending(path: "external/D3DMetal.framework")
         try Self.verifyApple(framework)
         let version = Self.version(of: framework)
+        guard !version.isEmpty, version != "unknown", !version.contains("/"),
+              FileManager.default.fileExists(atPath: lib.appending(path: "external/libd3dshared.dylib").path),
+              FileManager.default.fileExists(atPath: lib.appending(path: "wine/x86_64-windows").path)
+        else { throw GPTKError.notAToolkit(source.path) }
+        return try body(lib, version)
+    }
+
+    public func verifiedVersion(from source: URL) throws -> String {
+        try withVerifiedSource(source) { _, version in version }
+    }
+
+    /// Imports from Apple's disk image (outer or inner) or from an already opened folder.
+    @discardableResult
+    public func importToolkit(from source: URL, expectedVersion: String? = nil) throws -> Imported {
+        try withVerifiedSource(source) { lib, version in
+            guard expectedVersion == nil || version == expectedVersion else { throw EngineStoreError.reviewChanged }
+            return try copyVerified(lib: lib, version: version)
+        }
+    }
+
+    private func copyVerified(lib: URL, version: String) throws -> Imported {
 
         let fm = FileManager.default
         let destination = paths.gptk.appending(path: "D3DMetal-\(version)")
@@ -134,7 +159,9 @@ public struct GPTK: Sendable {
         // ditto keeps symlinks, extended attributes and the framework's signature intact.
         try Shell.check("/usr/bin/ditto", [lib.path, staging.appending(path: "lib").path])
         // Check the copy too: this is what will actually be loaded.
-        try Self.verifyApple(staging.appending(path: "lib/external/D3DMetal.framework"))
+        let framework = staging.appending(path: "lib/external/D3DMetal.framework")
+        try Self.verifyApple(framework)
+        guard Self.version(of: framework) == version else { throw EngineStoreError.reviewChanged }
 
         if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
         try fm.moveItem(at: staging, to: destination)

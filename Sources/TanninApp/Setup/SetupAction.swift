@@ -11,8 +11,6 @@ struct SetupAction: View {
     let finish: () -> Void
 
     private static let steamPage = URL(string: "https://store.steampowered.com/about/")!
-    /// The page of System Settings where an app is allowed to change other apps.
-    private static let appManagement = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles")!
 
     var body: some View {
         VStack(spacing: 10) {
@@ -47,7 +45,7 @@ struct SetupAction: View {
 
             case let .failed(message, work):
                 SetupWait(work: work, state: .failed(message))
-                Button("Try Again", action: run)
+                Button(work.hasRetainedBytes ? "Resume" : "Try Again", action: run)
                     .controlSize(.large)
                     .disabled(model.isBusy)
 
@@ -55,36 +53,38 @@ struct SetupAction: View {
                 SteamPlayCard(isAddingSteamPlay: $isAddingSteamPlay)
 
             case .foreignTool:
-                SetupNotice(title: "Another tool has modified Steam", detail: "Tannin won’t replace it. Remove the other tool, then try again.")
+                if case .foreign(let path) = model.status?.steamPlay,
+                   let first = path.split(separator: ":").first {
+                    Text("Detected file · \(URL(fileURLWithPath: String(first)).lastPathComponent)")
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                ForeignSteamActions()
 
             case .addingSteamPlay:
-                HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Adding Steam Play…").fontWeight(.semibold)
-                        Text("Steam is quitting and will reopen automatically.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .accessibilityElement(children: .combine)
+                ProgressView().controlSize(.small)
 
             case .steamPlayRefused:
-                SetupNotice(title: "macOS blocked Tannin from changing Steam",
-                            detail: "Turn on Tannin in Privacy & Security > App Management, then add Steam Play again.") {
-                    Button("Open System Settings") { openURL(Self.appManagement) }
+                SteamPermissionActions {
+                    Task { await model.addSteamPlayFromSetup() }
                 }
-                SteamPlayCard(isAddingSteamPlay: $isAddingSteamPlay)
 
-            case let .steamPlayFailed(message):
-                SetupNotice(title: "Tannin couldn’t add Steam Play", detail: message)
-                SteamPlayCard(isAddingSteamPlay: $isAddingSteamPlay)
+            case .steamPlayFailed, .registrationFailed, .reopenFailed:
+                Button(retryTitle) { Task { await model.addSteamPlayFromSetup() } }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(model.isBusy)
 
             case .done:
-                Button(model.library.all.isEmpty ? "Done" : "Show My Games", action: finish)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.extraLarge)
-                    .keyboardShortcut(.defaultAction)
+                if model.setupDestination == .scanning {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button(model.setupDestination == .empty ? "Done" : "Show My Games", action: finish)
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.extraLarge)
+                        .keyboardShortcut(.defaultAction)
+                }
             }
         }
     }
@@ -97,14 +97,21 @@ struct SetupAction: View {
             .disabled(model.isBusy)
     }
 
-    private func startCaption(needsRosetta: Bool, bytesLeft: Int64, isContinuing: Bool) -> String {
-        if needsRosetta {
-            "Setup also installs Rosetta, Apple’s translator for Intel code. By continuing, you accept Apple’s license for Rosetta."
-        } else if isContinuing {
-            "Wine is already installed. \(bytesLeft.megabytes) left to download."
-        } else {
-            "Rosetta and Steam are already installed."
+    private var retryTitle: String {
+        switch phase {
+        case .registrationFailed: "Finish Setup"
+        case .reopenFailed: "Open Steam"
+        default: "Try Again"
         }
+    }
+
+    private func startCaption(needsRosetta: Bool, bytesLeft: Int64, isContinuing: Bool) -> String {
+        let amount = bytesLeft == 0 ? "Downloads complete." :
+            isContinuing ? "\(bytesLeft.megabytes) left to download." : "\(bytesLeft.megabytes) to download."
+        let consent = needsRosetta
+            ? "Setup installs Rosetta, Apple’s translator for Intel code. By continuing, you accept Apple’s license for Rosetta."
+            : "You’ll review changes to Steam before they’re applied."
+        return "\(amount) \(consent)"
     }
 
     private func run() {

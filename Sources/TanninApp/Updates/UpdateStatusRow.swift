@@ -64,7 +64,7 @@ struct UpdateStatusRow: View {
             Button("Try Again") { updates.checkNow() }
                 .disabled(!updates.canCheck)
         case .unknown, .upToDate:
-            Button("Check Now") { updates.checkNow() }
+            Button("Check for Updates…") { updates.checkNow() }
                 .disabled(!updates.canCheck)
         }
     }
