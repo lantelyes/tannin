@@ -24,7 +24,7 @@ struct SteamPlayView: View {
                         statusSection(status)
                     }
                     if status.steamInstalled {
-                        Section("Steam") {
+                        Section {
                             Toggle(isOn: Binding(
                                 get: { model.status?.updateFreeze ?? false },
                                 set: { on in
@@ -36,16 +36,20 @@ struct SteamPlayView: View {
                                 Text("Keeps this version of Steam. You’ll miss updates until you turn this off.")
                             }
                             .disabled(model.isBusy)
+                        }
+                        Section(status.engineInstalled ? "Installed Components" : "Components") {
                             bridge(status)
+                            if status.engineInstalled {
+                                link("Wine \(status.engineWine)", caption: "Default for games without a version of their own.",
+                                     symbol: "shippingbox", route: .renderers)
+                                link("Game profiles", caption: profilesCaption,
+                                     symbol: "puzzlepiece.extension", route: .activity)
+                            }
                         }
                     }
-                    if status.steamPlay == .on {
-                        Section("Manage") {
-                            LabeledContent("Steam Play") {
-                                Button("Remove…") { isConfirmingRemoval = true }
-                                    .accessibilityLabel("Remove Steam Play")
-                                    .disabled(model.isBusy)
-                            }
+                    if status.steamPlay == .on && !showRemovalInline {
+                        Section {
+                            LabeledContent("Steam Play") { removeButton }
                         }
                     }
                 }
@@ -55,7 +59,6 @@ struct SteamPlayView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .navigationTitle("Steam Play")
         .confirmationDialog("Remove Steam Play?", isPresented: $isConfirmingRemoval) {
             Button("Remove Steam Play", role: .destructive) {
                 Task { await model.removeSteamPlay() }
@@ -64,6 +67,51 @@ struct SteamPlayView: View {
         } message: {
             Text(Self.removalMessage)
         }
+    }
+
+    private var showRemovalInline: Bool {
+        model.health == .ready && model.steamPlayAdd != .adding
+    }
+
+    private var removeButton: some View {
+        Button("Remove…") { isConfirmingRemoval = true }
+            .accessibilityLabel("Remove Steam Play")
+            .disabled(model.isBusy)
+    }
+
+    private var profilesCaption: String {
+        if model.upkeep.contains(.gameProfiles) { return "Registration required" }
+        if model.profileSetupID != nil { return "Setting up a game" }
+        let pending = model.library.installed.filter { model.profileReadiness[$0.appID]?.needsSetup == true }
+        if pending.count == 1, let game = pending.first {
+            return model.profileReadiness[game.appID] == .update
+                ? "Update available for \(game.name)." : "\(game.name) needs setup."
+        }
+        if !pending.isEmpty { return "\(pending.count) games need setup." }
+        return "No updates pending."
+    }
+
+    private func link(_ title: String, caption: String, symbol: String, route: SidebarSelection) -> some View {
+        Button {
+            model.selection = route
+        } label: {
+            HStack {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                        Text(caption).font(.callout).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: symbol).foregroundStyle(Color.duskAccent)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     private var registrationAlreadyShown: Bool {
@@ -79,6 +127,7 @@ struct SteamPlayView: View {
                 NoticeRow(symbol: .pending, text: "Install Steam and sign in to continue.") {
                     Button("Get Steam") { openURL(URL(string: "https://store.steampowered.com/about/")!) }
                         .buttonStyle(.borderedProminent)
+                        .tint(Color.duskControl)
                 }
             } else if case .foreign(let value) = status.steamPlay {
                 let name = value.split(separator: ":").first.map { URL(fileURLWithPath: String($0)).lastPathComponent }
@@ -110,6 +159,7 @@ struct SteamPlayView: View {
                 NoticeRow(symbol: .pending, text: "Steam Play is off.") {
                     Button("Enable Steam Play…") { model.isShowingSteamPlaySheet = true }
                         .buttonStyle(.borderedProminent)
+                        .tint(Color.duskControl)
                         .disabled(model.isBusy)
                 }
             } else if case let .registrationFailed(message) = model.steamPlayAdd {
@@ -135,13 +185,15 @@ struct SteamPlayView: View {
                     }
                 }
             } else {
-                Label {
-                    Text(model.steamPlayTitle)
-                    Text(status.steamIsNewerThanTested
-                        ? "Loaded on a newer Steam version than Tannin has tested."
-                        : "Loaded when Steam last started.")
-                } icon: {
-                    StatusSymbol.ok.image
+                LabeledContent {
+                    if status.steamPlay == .on && showRemovalInline { removeButton }
+                } label: {
+                    Label {
+                        Text(model.steamPlayTitle)
+                        Text(status.steamIsNewerThanTested
+                            ? "Loaded on a newer Steam version than Tannin has tested."
+                            : "You can install Windows games from Steam for Mac.")
+                    } icon: { StatusSymbol.ok.image }
                 }
             }
         }
@@ -154,12 +206,13 @@ struct SteamPlayView: View {
             switch updates.unsupportedAction {
             case .showLogs:
                 Text("Steam Play couldn’t load.")
-                Button("Show Logs") { model.selection = .logs }
+                Button("Open Diagnostics") { model.selection = .logs }
             case .checking:
                 ProgressView("Checking for a Tannin update…").controlSize(.small)
             case .install(let version):
                 Button("Update Tannin to \(version)…") { updates.checkNow() }
                     .buttonStyle(.borderedProminent)
+                    .tint(Color.duskControl)
                     .disabled(!updates.canCheck)
             case .check(let enabled):
                 if updates.status == .upToDate {
@@ -169,6 +222,7 @@ struct SteamPlayView: View {
                 }
                 Button("Check for Tannin Updates…") { updates.checkNow() }
                     .buttonStyle(.borderedProminent)
+                    .tint(Color.duskControl)
                     .disabled(!enabled)
             }
         }
@@ -184,10 +238,12 @@ struct SteamPlayView: View {
                 StateLabel("Needs attention", .warning)
             }
         } label: {
-            Text("Steam Bridge \(status.bridgeVersion)")
-            Text(status.runnerProblems.isEmpty || !status.engineInstalled
-                ? "Connects Windows games to Steam."
-                : status.runnerProblems.joined(separator: " "))
+            Label {
+                Text("Steam Bridge \(status.bridgeVersion)")
+                Text(status.runnerProblems.isEmpty || !status.engineInstalled
+                    ? "Connects Windows games to Steam."
+                    : status.runnerProblems.joined(separator: " "))
+            } icon: { Image(systemName: "link").foregroundStyle(Color.duskAccent) }
         }
     }
 }

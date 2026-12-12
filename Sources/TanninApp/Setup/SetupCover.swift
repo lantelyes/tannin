@@ -6,7 +6,7 @@ import TanninCore
 struct SetupCover: View {
     let tint: SetupArt.Tint
     let picture: CGImage?
-    /// How much of the picture shows, from 0 to 1. The same for all seven.
+    /// How much of the picture shows, from 0 to 1. All covers fade in together.
     let pictureOpacity: Double
     @Environment(\.colorScheme) private var colorScheme
 

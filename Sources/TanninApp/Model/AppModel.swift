@@ -67,9 +67,16 @@ final class AppModel {
     /// One flag per window, so a failure is reported once, in the window the user is looking at.
     var isShowingErrorInMain = false
     var isShowingErrorInSetup = false
-    var selection: SidebarSelection?
-    /// A game the sidebar should scroll to once, because something other than a click selected it.
-    var gameToReveal: String?
+    var selection: SidebarSelection? {
+        didSet {
+            if case .game(let id) = selection { lastGameID = id }
+        }
+    }
+    var lastGameID: String?
+    var gamePanel: GamePanel?
+    var showRegistrationReview = false
+    var focusSearch = false
+    var reportGameID: String?
     var search = ""
     var isShowingSteamPlaySheet = false
     /// The Add D3DMetal sheet, opened from the Engines & Renderers page or from a game's Renderer pop-up.
@@ -323,11 +330,12 @@ final class AppModel {
         }
     }
 
-    /// Keeps the selection pointing at something that exists, starting on the first installed game.
+    /// A refresh must not switch tabs or lose the player’s selection.
     private func reconcileSelection() {
-        if case let .game(appID) = selection, library.game(appID) != nil { return }
-        if selection == .steamPlay || selection == .renderers || selection == .logs { return }
-        selection = library.installed.first.map { .game($0.appID) }
+        guard selection?.showsHome != false else { return }
+        if case .game(let id) = selection, library.game(id) != nil { return }
+        let destination = library.featuredGame.map { SidebarSelection.game($0.appID) } ?? .home
+        if selection != destination { selection = destination }
     }
 
     /// Replaces everything shown with prepared data. Used only to take screenshots of states this Mac is not in.
@@ -339,6 +347,9 @@ final class AppModel {
         launches = LaunchRequests()
         search = ""
         vulkanRequests = ["1174180"]
+        reportGameID = nil
+        gamePanel = nil
+        showRegistrationReview = false
         status = fixture.status
         library = fixture.library
         setupArt = fixture.isWaitingForSetupArt ? nil : Self.setupArtOnThisMac(.live)
@@ -349,6 +360,7 @@ final class AppModel {
         setupFailure = fixture.setupFailure
         steamPlayAdd = fixture.steamPlayAdd
         setupIsFirstRun = fixture.isFirstRun
+        lastGameID = nil
         selection = fixture.selection
         isShowingSteamPlaySheet = fixture.isShowingSteamPlaySheet
         isShowingD3DMetalSheet = fixture.d3dMetalAdd != nil
@@ -398,8 +410,8 @@ final class AppModel {
             case .starting: _ = launches.begin(id)
             case .failed: launchTimeouts.insert(id)
             case .noSteamResponse: handoffFailures.insert(id)
-            case .search: search = "Silent"
-            case .noResults: search = "Silentt"
+            case .search: selection = .library; search = "Silent"
+            case .noResults: selection = .library; search = "Silentt"
             default: break
             }
         }
@@ -427,6 +439,7 @@ final class AppModel {
         isShowingD3DMetalSheet = false
         d3dMetalAdd = .idle
         wantedEngines = [:]
+        lastGameID = nil
         selection = nil
         upkeepProgress = nil
         engineSize = nil
@@ -479,25 +492,6 @@ final class AppModel {
     func hasProfile(_ id: String) -> Bool { GameProfileStore(paths: paths).hasProfile(id) }
     func profileFailure(_ id: String) -> String? { !isShowingFixture && profileReadiness[id] == .ready ? GameProfileStore(paths: paths).failureMessage(for: id) : nil }
     func profileEnabled(_ id: String) -> Bool { GameProfileStore(paths: paths).isEnabled(id) }
-    func chooseProfile(_ enabled: Bool, for id: String) {
-        guard !isBusy, !fixtureActive else { return }
-        do {
-            let store = GameProfileStore(paths: paths)
-            try store.setEnabled(enabled, for: id)
-            // Invalidate a scan begun before this choice, including its old renderer caption.
-            refreshRevision.advance()
-            if enabled, let game = library.game(id),
-               ProfileRuntime.requestsVulkan(id, options: game.launchOptions, install: game.installFolder, paths: paths) {
-                vulkanRequests.insert(id)
-            } else {
-                vulkanRequests.remove(id)
-            }
-            profileReadiness[id] = ProfileSetup(store: store).inspect([id])[id]
-            profileIssues[id] = nil
-        }
-        catch { fail(error, title: "Couldn’t save the profile choice") }
-    }
-
     func profileSubtitle(_ id: String) -> String? {
         if profileSetupID == id {
             switch profileStage {
@@ -518,9 +512,15 @@ final class AppModel {
         return profileIssues[id] == nil ? "Needs setup" : "Setup paused"
     }
 
+    func reviewProfile(for game: LibraryGame) {
+        gamePanel = edits(game).changed ? .settings(game.appID) : .profile(game.appID)
+    }
+
     func setUpProfile(_ id: String, reviewedBackup: EnvironmentCopy.Info? = nil) async {
         guard !isBusy, !isShowingFixture, library.installed.contains(where: { $0.appID == id }) else { return }
-        guard await waitForGames() else { return }
+        let approvedAccount = account
+        let restartApproved = status?.steamRunning == true
+        guard await waitForGames(), !isBusy, approvedAccount == account else { return }
         let paths = paths
         profileSetupID = id
         let updating = profileReadiness[id] == .update
@@ -542,7 +542,9 @@ final class AppModel {
                 }
             }
             try await Task.detached {
-                try ProfileSetup(store: GameProfileStore(paths: paths)).run(id, context: context, reviewedBackup: reviewedBackup, stage: report)
+                try ProfileSetup(store: GameProfileStore(paths: paths)).run(
+                    id, context: context, approvedAccount: approvedAccount,
+                    reviewedBackup: reviewedBackup, restartApproved: restartApproved, stage: report)
             }.value
         } catch {
             if error is DownloadError || (error is Cancelled && profileDownload != nil) {
@@ -561,12 +563,14 @@ final class AppModel {
     }
 
     func addSteamPlay() async {
+        guard !fixtureActive else { return }
         selection = .steamPlay
         await addSteamPlayFromSetup()
     }
 
     /// On retry, never modify Steam again just to register the catalog or open the client.
     func addSteamPlayFromSetup() async {
+        guard !fixtureActive else { return }
         guard !isBusy else { return }
         let resume: SteamPlayAdd
         if case let .registrationFailed(message) = setupPhase {
@@ -611,6 +615,7 @@ final class AppModel {
     }
 
     func removeSteamPlay() async {
+        guard !fixtureActive else { return }
         guard !isBusy, await waitForGames() else { return }
         let paths = paths
         await perform("Removing Steam Play", failure: "Steam Play removal didn’t finish") {
@@ -732,6 +737,7 @@ final class AppModel {
 
     /// Verify the affected item against a fresh plan. Other pending items remain actionable.
     func runUpkeep(_ item: Upkeep.Item) async {
+        guard !fixtureActive else { return }
         guard !isBusy, upkeep.first == item, await waitForGames(),
               !isBusy, upkeep.first == item else { return }
         let paths = paths
@@ -791,13 +797,19 @@ final class AppModel {
 
     /// Does something that rewrites Steam's settings: Steam is quit first if it is open, and reopened afterwards.
     private func withSteamClosed(_ label: String, failure: String, _ work: @escaping @Sendable () throws -> Void) async {
-        guard !isBusy, await waitForGames() else { return }
+        let approvedAccount = account
+        let approvedRestart = status?.steamRunning == true
+        guard !isBusy, await waitForGames(), !isBusy else { return }
         let paths = paths
         await perform(label, failure: failure) {
+            let config = SteamConfig(paths: paths)
+            guard config.settingsFile == approvedAccount else { throw GameSaveError.accountChanged }
             let wasRunning = SteamInstall(paths: paths).isRunning()
+            guard !wasRunning || approvedRestart else { throw GameSaveError.needsRestart }
             if wasRunning { try SteamAddon(paths: paths).stopSteam() }
             defer { if wasRunning { try? SteamLauncher(paths: paths).openSteam() } }
             try GameActivity.current(paths: paths).requireIdle()
+            guard config.settingsFile == approvedAccount else { throw GameSaveError.accountChanged }
             try work()
         }
     }
@@ -879,21 +891,6 @@ final class AppModel {
         }
     }
 
-    /// Pins a game to a Wine version, or with nil lets it follow the default again.
-    func moveGame(_ appID: String, to spec: EngineSpec?, reviewedBackup: EnvironmentCopy.Info?) async {
-        let paths = paths
-        let before = gameEngines[appID]
-        await withSteamClosed("Switching the game to \(spec?.title ?? "the default Wine version")", failure: "Tannin couldn’t switch this game’s Wine version") {
-            let store = EngineStore(paths: paths)
-            guard EnvironmentCopy(paths: paths).info(appID: appID) == reviewedBackup,
-                  store.engine(for: appID) == before?.runsOn, store.pin(appID: appID) == before?.pin
-            else { throw EngineStoreError.reviewChanged }
-            try GameMove(paths: paths).move(appID: appID, to: spec)
-        }
-        if gameEngines[appID]?.runsOn != before?.runsOn { recentlyMoved.insert(appID) }
-        wantedEngines[appID] = nil
-    }
-
     /// Puts back the copy of a game's Windows environment made before it last moved.
     func restoreGame(_ appID: String, reviewedBackup: EnvironmentCopy.Info?) async {
         let paths = paths
@@ -952,6 +949,7 @@ final class AppModel {
     /// Stops at the first step that fails or is paused; calling it again carries on from there, which is what
     /// Set Up, Resume and Try Again all do.
     func runSetup() async {
+        guard !fixtureActive else { return }
         guard !isBusy else { return }
         // Where a paused or stopped run had got to: the bar stays there, and does not start again from nothing,
         // until the first report of the new run arrives.
@@ -1026,11 +1024,8 @@ final class AppModel {
         case .scanning, .empty: return
         case .installed(let id), .installing(let id):
             selection = .game(id)
-            gameToReveal = id
         case .notInstalled(let id):
-            UserDefaults.standard.set(true, forKey: SidebarView.notInstalledExpandedKey)
             selection = .game(id)
-            gameToReveal = id
         }
     }
 }

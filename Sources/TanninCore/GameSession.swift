@@ -127,22 +127,43 @@ public struct GameEdits: Sendable, Equatable {
     public var settings: GameSettings
     public var window: FixedWindow.Size?
 
-    public init(saved: GameSettings, window: FixedWindow.Size?) {
+    public let originalProfile: Bool?
+    public let originalWine: EngineSpec?
+    public let originalEngine: EngineSpec?
+    public let libraryWine: EngineSpec?
+    public let originalBackup: EnvironmentCopy.Info?
+    public let originalEnvironment: Bool
+    public internal(set) var profile: Bool?
+    public var wine: EngineSpec?
+
+    public init(saved: GameSettings, window: FixedWindow.Size?, profile: Bool? = nil,
+                wine: EngineSpec? = nil, engine: EngineSpec? = nil, libraryWine: EngineSpec? = nil,
+                backup: EnvironmentCopy.Info? = nil, hasEnvironment: Bool = false) {
         original = saved.normalized
         originalWindow = window
         settings = original
         self.window = window
+        self.profile = profile
+        originalProfile = profile
+        self.wine = wine
+        originalWine = wine
+        originalEngine = engine
+        self.libraryWine = libraryWine
+        originalBackup = backup
+        originalEnvironment = hasEnvironment
     }
 
-    public var changed: Bool { original != settings.normalized || originalWindow != window }
-
+    public var changed: Bool { editsSteam || profileChanged || originalWindow != window }
     public func conflicts(with saved: GameSettings, window current: FixedWindow.Size?) -> Bool {
         (settings.normalized != original && saved.normalized != original && saved.normalized != settings.normalized)
             || (window != originalWindow && current != originalWindow && current != window)
     }
 
     public func rebased(on saved: GameSettings, window current: FixedWindow.Size?) -> Self {
-        var new = Self(saved: saved, window: current)
+        var new = Self(saved: saved, window: current, profile: originalProfile, wine: originalWine,
+                       engine: originalEngine, libraryWine: libraryWine, backup: originalBackup, hasEnvironment: originalEnvironment)
+        new.profile = profile
+        new.wine = wine
         if original != settings.normalized { new.settings = settings }
         if originalWindow != window { new.window = window }
         return new
@@ -154,28 +175,67 @@ public struct GameEdits: Sendable, Equatable {
         let fixed = FixedWindow(paths: paths)
         let changedOptions = original != settings.normalized
         guard let account, config.settingsFile == account else { throw GameSaveError.accountChanged }
-        let restart = changedOptions && steam.isRunning()
+        let restart = editsSteam && steam.isRunning()
         if restart {
             guard restartApproved else { throw GameSaveError.needsRestart }
             try SteamAddon(paths: paths).stopSteam()
         }
         do {
             guard config.settingsFile == account else { throw GameSaveError.accountChanged }
-            if changedOptions { try GameActivity.current(paths: paths).requireIdle() }
-            let store = EngineStore(paths: paths)
-            let engine = store.engine(for: appID) ?? store.main()
+
+            if editsSteam || profileChanged { try GameActivity.current(paths: paths).requireIdle() }
+            try checkRouting(appID: appID, paths: paths)
+            let engines = EngineStore(paths: paths)
+            let engine = engines.engine(for: appID) ?? engines.main()
             let old = config.launchOptions(appID: appID) ?? ""
             let oldSize = fixed.size(appID: appID)
             guard !conflicts(with: GameSettings(parsing: old), window: oldSize) else { throw GameSaveError.conflict }
-            let merged = changedOptions ? settings.launchOptions(merging: old, engine: engine) : old
-            try Self.write(old: old, new: merged, oldSize: oldSize, newSize: originalWindow == window ? oldSize : window,
-                           readOptions: { config.launchOptions(appID: appID) ?? "" },
-                           writeOptions: { value in
-                               guard config.settingsFile == account else { throw GameSaveError.accountChanged }
-                               try config.setLaunchOptions(appID: appID, value)
-                           },
-                           readSize: { fixed.size(appID: appID) },
-                           writeSize: { try fixed.set($0, appID: appID) })
+
+            // Moving Wine changes both the underlying tool and the renderer's engine-specific arguments.
+            // Save exactly the same mapping records as profile setup, then merge into the moved settings.
+            let store = GameProfileStore(paths: paths)
+            let tool = ProfileSteamTool(store: store)
+            let setup = ProfileSetup(store: store)
+            var checkpoint = ProfileSetup.Checkpoint(restart: restart)
+            if wineChanged { try setup.capture(&checkpoint, id: appID, tool: tool, config: config) }
+            var changedProfile = false
+            var attemptedMove = false
+            do {
+                if profileChanged, let profile {
+                    if FixedWindow(paths: paths).isRunning(appID: appID) { throw UpkeepError.gameRunning }
+                    try store.setEnabled(profile, for: appID)
+                    changedProfile = true
+                    guard store.isEnabled(appID) == profile else { throw GameSaveError.verification }
+                }
+                if wineChanged {
+                    attemptedMove = true
+                    try GameMove(paths: paths).move(appID: appID, to: wine)
+                    guard engines.pin(appID: appID) == wine, engines.engine(for: appID) == (wine ?? libraryWine)
+                    else { throw GameSaveError.verification }
+                }
+                let base = wineChanged ? config.launchOptions(appID: appID) ?? "" : old
+                let target = wineChanged ? wine ?? libraryWine ?? engine : engine
+                let merged = changedOptions ? settings.launchOptions(merging: base, engine: target) : base
+                guard config.settingsFile == account else { throw GameSaveError.accountChanged }
+                try Self.write(old: base, new: merged, oldSize: oldSize, newSize: originalWindow == window ? oldSize : window,
+                               readOptions: { config.launchOptions(appID: appID) ?? "" },
+                               writeOptions: { value in
+                                   guard config.settingsFile == account else { throw GameSaveError.accountChanged }
+                                   try config.setLaunchOptions(appID: appID, value)
+                               },
+                               readSize: { fixed.size(appID: appID) },
+                               writeSize: { try fixed.set($0, appID: appID) })
+            } catch {
+                let originalError = error
+                do {
+                    if changedProfile, let originalProfile { try store.setEnabled(originalProfile, for: appID) }
+                    if attemptedMove {
+                        guard config.settingsFile == account else { throw GameSaveError.restore }
+                        try setup.restore(checkpoint, id: appID, tool: tool, config: config)
+                    }
+                } catch { throw GameSaveError.restore }
+                throw originalError
+            }
         } catch {
             if restart { try? SteamLauncher(paths: paths).openSteam() }
             throw error

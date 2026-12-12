@@ -1,35 +1,36 @@
 import SwiftUI
-import TanninCore
 
-/// The one step of setup that changes another app, under Steam's own icon. Its button opens the sheet that
-/// explains the step before anything happens.
+/// Display the same consent information on the first-run screen and in the Manage sheet.
 struct SteamPlayCard: View {
-    @Environment(AppModel.self) private var model
-    @Binding var isAddingSteamPlay: Bool
-
     var body: some View {
-        HStack(spacing: 12) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: Paths.app.steamApp.path))
-                .resizable()
-                .frame(width: 40, height: 40)
+        VStack(alignment: .leading, spacing: 12) {
+            point("shippingbox", "Changes to Steam",
+                  "Tannin adds one file and replaces Valve’s signature with a local one. Valve doesn’t support this change.")
+            Divider()
+            point("arrow.clockwise", "Steam will restart",
+                  "Allow Tannin in App Management if macOS asks. Steam may request Accessibility and Input Monitoring again.")
+            Divider()
+            point("arrow.uturn.backward", "You can undo this",
+                  "Remove Steam Play in Manage to restore a Valve-signed copy. Your games and saves stay in place.")
+        }
+        .padding(16)
+        .background(Color.duskSurface.opacity(0.8), in: .rect(cornerRadius: 16))
+    }
+
+    private func point(_ symbol: String, _ title: String, _ description: String) -> some View {
+        HStack(alignment: .center, spacing: 14) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .foregroundStyle(Color.duskAccent)
+                .frame(width: 22)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Steam Play").fontWeight(.semibold)
-                Text("Review the changes to Steam before continuing.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(title).fontWeight(.semibold)
+                Text(description).foregroundStyle(.secondary)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Review Changes…") { isAddingSteamPlay = true }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
-                .disabled(model.isBusy)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(width: 560)
-        .background(.fill.quaternary, in: .rect(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
     }
 }

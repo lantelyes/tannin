@@ -1,58 +1,145 @@
 import SwiftUI
 import TanninCore
 
-/// "Runs On": the two things a game runs on, side by side. Each pop-up lists everything Tannin can use for
-/// the game; what is not on this Mac yet says so, and choosing it leads to getting it.
+/// The game profile is the starting point. A renderer override changes only compatible graphics choices.
 struct GameRunsOn: View {
     @Environment(AppModel.self) private var model
     let game: LibraryGame
     @Binding var draft: SettingsDraft
-    /// Asks to move the game to an installed Wine version, or with nil back to the default. The page confirms
-    /// it, because Steam has to quit and a copy is made first.
-    let requestMove: (EngineSpec?) -> Void
-
-    /// The Wine version picked that is not installed, while the question about fetching it is up.
+    let history: ProfileHistory?
+    let showHistory: () -> Void
     @State private var fetching: EngineSpec?
     @State private var isConfirmingFetch = false
-    /// True from choosing D3DMetal while it is not on the Mac until the sheet that adds it has closed.
     @State private var wantsD3DMetal = false
-
     private var is32Bit: Bool? { game.isInstalled ? game.is32Bit : nil }
     private var d3dMetalIsAdded: Bool { model.d3dMetalIsAdded }
+    private var edits: GameEdits { model.edits(game) }
+    private var state: ProfileReadiness? { model.profileReadiness[game.appID] }
+    private var vk: Bool { model.previewRequestsVulkan(game) }
+    private var profileEnabled: Bool { edits.profile == true }
+
+    private var description: String {
+        guard profileEnabled else { return "Compatibility fixes are off." }
+        if state == .off { return "Save to check whether setup is needed." }
+        if state == .update { return "An update is available." }
+        if state != .ready { return "Finish setup to use this game profile." }
+        if game.appID == "1174180" && history?.isDraft != true {
+            return vk ? "Rockstar sign-in and Vulkan fixes." : "Rockstar sign-in fixes."
+        }
+        return "Compatibility fixes for this game."
+    }
 
     var body: some View {
-        Section("Runs On") {
-            if let state = model.profileReadiness[game.appID] {
-                Picker("Profile", selection: Binding(
-                    get: { ProfileSummary(state).selection },
-                    set: { model.chooseProfile($0 == .optimized, for: game.appID) }
-                )) {
-                    Text(ProfileSummary.Selection.optimized.rawValue).tag(ProfileSummary.Selection.optimized)
-                    Text(ProfileSummary.Selection.standard.rawValue).tag(ProfileSummary.Selection.standard)
+        if let state {
+            GameSection {
+                GameSettingRow(title: "Game profile", symbol: "wand.and.stars", caption: description) {
+                    Toggle("Game profile", isOn: Binding(
+                        get: { profileEnabled },
+                        set: { enabled in model.update(game) { $0.setProfile(enabled) } }
+                    ))
+                    .labelsHidden().toggleStyle(.switch)
+                    .disabled(model.isBusy || state == .recover || state == .reopen || model.runningGames.contains(game.appID))
                 }
-                .disabled(model.isBusy || state == .recover || state == .reopen || model.runningGames.contains(game.appID))
-            } else {
-                LabeledContent("Profile", value: ProfileSummary(nil).selection.rawValue)
+                if let history {
+                    Divider()
+                    HStack {
+                        Text(history.isDraft ? "Developer draft" : history.installed.map { "Revision \($0)" } ?? "Revision \(history.available) available")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("What’s New", action: showHistory).buttonStyle(.plain).foregroundStyle(.tint)
+                    }
+                    .padding(.leading, 32).padding(.vertical, 9).font(.callout)
+                }
             }
+        }
+        Text(state?.needsSetup == true && profileEnabled ? "After setup" : "Next launch")
+            .font(.headline).padding(.leading, 4).padding(.top, 2)
+        GameSection {
+            GameSettingRow(title: "Renderer", symbol: "square.3.layers.3d", caption: caption, reset: reset(.renderer)) {
+                if d3dMetalIsMissing, model.hasRendererEngine, is32Bit != true {
+                    Button("Add…") { addD3DMetal() }.disabled(!model.canChooseD3DMetal)
+                }
+                rendererPicker.labelsHidden().fixedSize()
+            }
+            .disabled(model.isBusy)
+            .onChange(of: d3dMetalIsAdded) { _, added in
+                if added, wantsD3DMetal { draft.layer = .d3dMetal }
+            }
+            .onChange(of: model.isShowingD3DMetalSheet) { _, isShown in
+                if !isShown { wantsD3DMetal = false }
+            }
+            Divider()
             wineVersionRow
                 .confirmationDialog(fetching.map { "Install \($0.title)?" } ?? "", isPresented: $isConfirmingFetch, presenting: fetching) { spec in
                     Button("Install") { Task { await model.fetchEngine(spec, for: game.appID) } }
                     Button("Cancel", role: .cancel) {}
                 } message: { spec in
-                    Text("A \(spec.downloadSize) download. Steam can stay open. When it’s done, Tannin asks before switching \(game.name) to it.")
+                    Text("A \(spec.downloadSize) download. Save your settings afterward to switch this game to it.")
                 }
-            rendererRow
-                .disabled(model.isBusy)
-                .onChange(of: d3dMetalIsAdded) { _, added in
-                    // Added from this game's pop-up: the game gets what was picked, and it waits for Save Changes.
-                    if added, wantsD3DMetal { draft.layer = .d3dMetal }
+            Divider()
+            GameSettingRow(title: "Performance overlay", symbol: "gauge.with.dots.needle.50percent", reset: reset(.overlay)) {
+                Toggle("Performance overlay", isOn: $draft.performanceHUD).toggleStyle(.switch).labelsHidden()
+            }
+            .disabled(model.isBusy)
+        }
+        if let wanted = model.wantedEngines[game.appID], isInstalled(wanted), edits.wine != wanted, !profileEnabled {
+            GameSection {
+                GameSettingRow(title: "\(wanted.title) is installed", symbol: "checkmark.circle", caption: "Use it for this game?") {
+                    Button("Not Now") { model.forgetWantedEngine(for: game.appID) }
+                    Button("Use \(wanted.title)") { stage(wanted) }
                 }
-                .onChange(of: model.isShowingD3DMetalSheet) { _, isShown in
-                    if !isShown { wantsD3DMetal = false }
-                }
+            }
+            .disabled(model.isBusy)
         }
     }
 
+    private func reset(_ field: PersonalSetting) -> (() -> Void)? {
+        guard edits.personalSettings.contains(field) else { return nil }
+        return { model.update(game) { $0.reset(field) } }
+    }
+
+    private func stage(_ pin: EngineSpec?) {
+        model.update(game) { $0.wine = pin }
+        model.forgetWantedEngine(for: game.appID)
+    }
+
+    private var wineCaption: String? {
+        if !game.isInstalled { return "Available after installation." }
+        if let progress = download { return "\(engine.runsOn.title) in use. \(progress.caption(includeVersion: true))" }
+        if profileEnabled, let history {
+            if case let .install(_, bytes) = state, bytes > 0 { return "\(bytes.megabytes) to download" }
+            if history.requiredWine != engine.runsOn { return "\(engine.runsOn.title) in use until setup." }
+            return "Required by game profile"
+        }
+        if edits.wine == engine.pin, !engine.pinIsInstalled { return "Not installed. Using \(engine.runsOn.title)." }
+        return edits.wine == nil ? "From library" : nil
+    }
+
+    @ViewBuilder private var wineVersionRow: some View {
+        GameSettingRow(title: "Wine version", symbol: "shippingbox", caption: wineCaption,
+                       reset: download == nil && !model.isBusy ? reset(.wine) : nil) {
+            if let progress = download {
+                if progress.isPaused {
+                    Button("Resume") { Task { await model.installEngine(progress.spec) } }.disabled(model.isBusy)
+                } else {
+                    Button("Pause") { model.pauseDownloads() }.disabled(progress.download?.isVerifying == true)
+                }
+            } else if profileEnabled {
+                Label((history?.requiredWine ?? engine.runsOn).wine, systemImage: "lock")
+                    .help("Turn off Game profile to select a different Wine version.")
+            } else if !game.isInstalled {
+                Text(defaultEngine.wine)
+            } else {
+                if let pin = engine.pin, pin == edits.wine, !engine.pinIsInstalled {
+                    Button("Install") { Task { await model.installEngine(pin) } }.disabled(model.isBusy)
+                }
+                winePicker.labelsHidden().fixedSize()
+            }
+        }
+        if let fraction = download?.fraction {
+            ProgressView(value: fraction).accessibilityLabel("Wine download").padding(.bottom, 8)
+        }
+    }
     // MARK: Wine version
 
     /// The pop-up's entries: follow the default, or one engine.
@@ -78,60 +165,9 @@ struct GameRunsOn: View {
         return progress.spec == awaited ? progress : nil
     }
 
-    @ViewBuilder private var wineVersionRow: some View {
-        if !game.isInstalled {
-            LabeledContent {
-                Text("Default (\(defaultEngine.wine))")
-            } label: {
-                Text("Wine Version")
-                Text("Available after the game is installed.")
-            }
-        } else if let download {
-            LabeledContent {
-                if download.isPaused {
-                    Button("Resume") { Task { await model.installEngine(download.spec) } }
-                        .disabled(model.isBusy)
-                } else {
-                    Button("Pause") { model.pauseDownloads() }
-                        .disabled(download.download?.isVerifying == true)
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Wine Version")
-                    Text(engine.pinIsInstalled && engine.pin != nil ? engine.runsOn.title : "Default (\(engine.runsOn.wine))")
-                        .foregroundStyle(.secondary)
-                    Text(download.caption(includeVersion: true))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let fraction = download.fraction {
-                        ProgressView(value: fraction)
-                            .accessibilityLabel("\(download.spec.title) download")
-                    }
-                }
-            }
-        } else if let pin = engine.pin, !engine.pinIsInstalled {
-            LabeledContent {
-                Button("Install") { Task { await model.installEngine(pin) } }
-                    .disabled(model.isBusy)
-                winePicker
-                    .labelsHidden()
-                    .fixedSize()
-            } label: {
-                Label {
-                    Text("Wine Version")
-                    Text("\(pin.title) isn’t installed. This game uses \(engine.runsOn.title) until it is.")
-                } icon: {
-                    StatusSymbol.warning.image
-                }
-            }
-        } else {
-            winePicker
-        }
-    }
-
     private var winePicker: some View {
         Picker(selection: wineChoice) {
-            Text("Default (\(defaultEngine.wine))").tag(WineChoice.followDefault)
+            Text("Library (\(defaultEngine.wine))").tag(WineChoice.followDefault)
             Divider()
             ForEach(model.engines) { row in
                 if row.isInstalled {
@@ -145,7 +181,7 @@ struct GameRunsOn: View {
             }
         } label: {
             Text("Wine Version")
-            if engine.pin != nil {
+            if edits.wine != nil {
                 Text("Set for this game only.")
             }
         }
@@ -156,14 +192,14 @@ struct GameRunsOn: View {
     /// quit and a copy is made; one that is not installed is fetched first, and the page asks afterwards.
     private var wineChoice: Binding<WineChoice> {
         Binding {
-            engine.pin.map(WineChoice.pinned) ?? .followDefault
+            edits.wine.map(WineChoice.pinned) ?? .followDefault
         } set: { choice in
-            guard choice.spec != engine.pin else { return }
+            guard choice.spec != edits.wine else { return }
             if let spec = choice.spec, !isInstalled(spec) {
                 fetching = spec
                 isConfirmingFetch = true
             } else {
-                requestMove(choice.spec)
+                stage(choice.spec)
             }
         }
     }
@@ -178,35 +214,6 @@ struct GameRunsOn: View {
 
     /// D3DMetal is what the game is set to, and it is not on this Mac.
     private var d3dMetalIsMissing: Bool { draft.layer == .d3dMetal && !d3dMetalIsAdded }
-
-    @ViewBuilder private var rendererRow: some View {
-        if d3dMetalIsMissing {
-            LabeledContent {
-                if model.hasRendererEngine, is32Bit != true {
-                    Button("Add…") { addD3DMetal() }
-                        .disabled(!model.canChooseD3DMetal)
-                }
-                rendererPicker
-                    .labelsHidden()
-                    .fixedSize()
-            } label: {
-                Label {
-                    Text("Renderer")
-                    if !model.hasRendererEngine {
-                        Text("D3DMetal requires Wine. Finish setting up Wine first.")
-                    } else if is32Bit == true {
-                        Text("D3DMetal requires a 64-bit game. Choose another renderer.")
-                    } else {
-                        Text("D3DMetal isn’t installed, so this game uses DXMT. Add D3DMetal or choose another renderer.")
-                    }
-                } icon: {
-                    StatusSymbol.warning.image
-                }
-            }
-        } else {
-            rendererPicker
-        }
-    }
 
     private var rendererPicker: some View {
         Picker(selection: rendererChoice) {
@@ -246,7 +253,7 @@ struct GameRunsOn: View {
     }
 
     private func option(_ renderer: GraphicsLayer, detail: String) -> some View {
-        PopUpEntry(renderer.title, detail: detail)
+        PopUpEntry(renderer == .automatic && vk ? "Vulkan" : renderer.title, detail: detail)
             .tag(RendererChoice.renderer(renderer))
     }
 
@@ -267,33 +274,17 @@ struct GameRunsOn: View {
         wantsD3DMetal = model.showD3DMetalSheet()
     }
 
-    /// What Automatic comes to, in the pop-up.
     private var automaticDetail: String {
-        if model.previewRequestsVulkan(game) { return "The profile requests Vulkan" }
+        if vk { return "From game profile" }
         return switch GraphicsLayer.automaticChoice(is32Bit: is32Bit, toolkitAdded: d3dMetalIsAdded) {
-        case let renderer?: "\(renderer.title) for this game"
+        case let renderer?: "\(renderer.title) for Direct3D"
         case nil: game.isInstalled ? "Chosen when the game starts" : "Chosen once the game is installed"
         }
     }
 
-    /// Under the row: what Automatic uses for this game, and what the game ran on last time when its log says.
     private var caption: String? {
-        if draft.layer == .automatic && model.previewRequestsVulkan(game) { return "The profile requests Vulkan." }
-        let ran = game.isInstalled ? model.layerUsage[game.appID] : nil
-        let ranSentence = ran.map { "Last launch used \($0.title)." }
-        guard draft.layer == .automatic else { return ranSentence }
-        if ran == .wineOwn {
-            return "Last ran on WineD3D, which Direct3D 9 games use."
-        }
-        let pick: String
-        switch (d3dMetalIsAdded, is32Bit) {
-        case (true, nil) where game.isInstalled: return ranSentence
-        case (true, nil): pick = "Chosen automatically once the game is installed."
-        case (true, false?): pick = "D3DMetal for this 64-bit game."
-        case (_, true?): pick = "DXMT for this 32-bit game."
-        case (false, false?): pick = "DXMT for this 64-bit game. Direct3D 12 games need D3DMetal."
-        case (false, nil): pick = "DXMT for this game. Direct3D 12 games need D3DMetal."
-        }
-        return [pick, ranSentence].compactMap(\.self).joined(separator: " ")
+        if d3dMetalIsMissing { return "D3DMetal isn’t installed." }
+        guard draft.layer == .automatic else { return nil }
+        return automaticDetail
     }
 }

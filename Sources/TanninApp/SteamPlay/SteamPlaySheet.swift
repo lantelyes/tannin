@@ -1,35 +1,22 @@
 import SwiftUI
 
-/// Shown before Steam is changed: what happens, what macOS will ask, and how to undo it.
 struct SteamPlaySheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    /// True when the setup window asks: what happens next is then shown in that window, not in an alert.
+    /// First-run errors appear in the setup window instead of the main window.
     var isForSetup = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 17) {
             Text("Enable Steam Play?")
-                .font(.title3.bold())
-
-            VStack(alignment: .leading, spacing: 12) {
-                point("arrow.clockwise", "Steam quits and reopens",
-                      "Tannin adds one file to Steam and replaces Valve’s signature with a local signature.")
-                point("lock.shield", "macOS asks for permission",
-                      "Allow Tannin to modify Steam. Steam may ask again for Accessibility and Input Monitoring access for your keyboard and controller.")
-                point("arrow.uturn.backward", "You can undo this",
-                      "Removing Steam Play restores a Valve-signed copy. Your games, saves, and account stay in place.")
-            }
-
-            Text("Valve doesn’t support modifying Steam.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-
+                .font(.title2.bold())
+                .accessibilityAddTraits(.isHeader)
+            SteamPlayCard()
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Enable Steam Play") {
+                Button("Enable & Restart Steam") {
                     dismiss()
                     Task {
                         if isForSetup {
@@ -40,26 +27,13 @@ struct SteamPlaySheet: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(Color.duskControl)
                 .keyboardShortcut(.defaultAction)
+                .disabled(model.isBusy)
             }
+            .controlSize(.large)
         }
-        .padding(20)
-        .frame(width: 420)
-    }
-
-    private func point(_ symbol: String, _ title: String, _ detail: String) -> some View {
-        Label {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).fontWeight(.medium)
-                Text(detail)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        } icon: {
-            Image(systemName: symbol)
-                .foregroundStyle(.tint)
-                .frame(width: 22)
-        }
+        .padding(23)
+        .frame(width: 496)
     }
 }

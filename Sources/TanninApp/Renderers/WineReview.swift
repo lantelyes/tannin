@@ -44,7 +44,7 @@ struct WineChangeSheet: View {
             Text(removing ? "Remove \(impact.version.title)?" : "Make \(destination) the default?")
                 .font(.title3.bold())
             if blocked {
-                Text("These profiles require \(impact.version.title). Choose Default for each game before removing this version.")
+                Text("These profiles require \(impact.version.title). Turn off the game profile for each game before removing this version.")
             } else {
                 if !moving.isEmpty {
                     Text("\(moving.count.gamesPhrase) will switch to \(destination).")

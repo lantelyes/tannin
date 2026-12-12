@@ -14,13 +14,16 @@ struct SteamPermissionActions: View {
         HStack {
             if visitedSettings {
                 Button("Open System Settings") { openURL(Self.appManagement) }
-                Button("Try Again", action: retry).buttonStyle(.borderedProminent)
+                Button("Try Again", action: retry)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.duskControl)
             } else {
                 Button("Open System Settings") {
                     openURL(Self.appManagement)
                     visitedSettings = true
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(Color.duskControl)
                 Button("Try Again", action: retry)
             }
         }
@@ -48,6 +51,7 @@ struct ForeignSteamActions: View {
                 }
             }
             .buttonStyle(.borderedProminent)
+            .tint(Color.duskControl)
         }
         .disabled(checking || model.isBusy)
     }

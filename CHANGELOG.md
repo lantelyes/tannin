@@ -3,6 +3,13 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
+## 0.12.0 (not released yet)
+
+- **Design overhaul.** Tannin has a new icon and a redesigned Mac app. Browse your most-played games on Home, search your Library, and find Steam Play, Wine and downloads in Manage.
+- Game profiles apply automatically. Change individual settings and see which ones come from the profile. Reset one change or all your changes for that game.
+- Review what’s new before updating a game profile. You can revisit its history in Game Settings.
+- First-time setup and updates show what needs to download and when Steam will restart.
+
 ## 0.11.0 (December 12, 2026)
 
 - Game pages show which profile, Wine version, and renderer a game uses. If a Wine download is paused, you can see the version still in use and resume the download.

@@ -36,9 +36,11 @@ struct ProfilesCommand: ParsableCommand {
       abstract: "Validate a game recipe and its pinned launchers.")
     @Argument var app: String
     @Option var catalog: String?
+    @Flag(help: "Also validate the publication history for this revision.") var history = false
     func run() throws {
       let source = catalog.map { ProfileCatalog(root: ProfilesCommand.url($0)) } ?? .bundled
       let r = try source.load(app)
+      if history { _ = try source.history(for: app, through: r.game.revision) }
       print("\(r.game.title) \(r.fingerprint)")
     }
   }

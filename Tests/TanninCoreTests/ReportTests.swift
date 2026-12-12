@@ -27,7 +27,7 @@ import Testing
         ]
         for (readiness, expected) in states {
             let summary = ProfileSummary(readiness)
-            let title = expected == nil ? "Default" : "Optimized"
+            let title = readiness == nil ? "None" : expected == nil ? "Off" : "On"
             #expect(summary.selection.rawValue == title)
             #expect(summary.status == expected)
             let game = SteamPlayReport.Game(id: "1174180", name: "RDR2", wine: "11.23", renderer: .automatic,
@@ -41,7 +41,7 @@ import Testing
                 #expect(!text.contains("\nStatus · "))
             }
             #expect(!text.contains("private"))
-            #expect(text.contains("Profile request · Vulkan") == (readiness == .ready))
+            #expect(text.contains("Next launch · Vulkan from game profile") == (readiness == .ready))
             #expect(text.contains("Game renderer in Wine log · Unknown"))
         }
     }
@@ -94,7 +94,7 @@ import Testing
         #expect(!report.contains("exited"))
         #expect(!report.contains("Unrelated"))
         #expect(!report.contains("app 42"))
-        #expect(report.contains("Profile request · Vulkan"))
+        #expect(report.contains("Next launch · Vulkan from game profile"))
         #expect(report.contains("Window coverage · Unknown"))
         #expect(report.contains("Game renderer in Wine log · Unknown"))
         #expect(source.text(gameID: "1174180", includeLibrary: true, paths: nil).contains("Unrelated game"))

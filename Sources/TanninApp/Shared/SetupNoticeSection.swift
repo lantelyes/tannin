@@ -8,7 +8,7 @@ struct SetupNoticeSection: View {
         Section {
             LabeledContent {
                 Button("Continue Setup…") { openWindow(id: WindowID.setup) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).tint(Color.duskControl)
             } label: {
                 Label {
                     Text("Setup isn’t finished")

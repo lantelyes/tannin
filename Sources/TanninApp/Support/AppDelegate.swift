@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let entries = model.drafts.keys
         let games = entries.compactMap { $0.account == model.account ? model.library.game($0.id) : nil }
         let canSave = games.count == entries.count && !model.isBusy && games.allSatisfy {
-            !model.edits($0).conflicts(with: $0.settings, window: model.fixedWindows[$0.appID])
+            !model.edits($0).wineChanged && !model.edits($0).conflicts(with: $0.settings, window: model.fixedWindows[$0.appID])
         }
         let alert = NSAlert()
         alert.messageText = "Save changes before quitting?"

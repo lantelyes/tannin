@@ -62,6 +62,7 @@ struct AddD3DMetalSheet: View {
                         Button(problem == nil ? "Choose Disk Image…" : "Choose Another…") { choose() }
                             .disabled(!canChoose)
                             .buttonStyle(.borderedProminent)
+                            .tint(Color.duskControl)
                             .keyboardShortcut(.defaultAction)
                     }
                 }
@@ -102,6 +103,7 @@ struct AddD3DMetalSheet: View {
                         Task { await model.installD3DMetal(review) }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(Color.duskControl)
                     .disabled(!canChoose || isChoosing)
                 }
             }

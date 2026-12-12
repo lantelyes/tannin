@@ -44,7 +44,7 @@ struct UpkeepSection: View {
                     Text("Allow Tannin to update Steam").fontWeight(.medium)
                     Text("Turn on Tannin in System Settings → Privacy & Security → App Management.")
                     if model.upkeep.first == item {
-                        SteamPermissionActions { Task { await model.runUpkeep(item) } }
+                        SteamPermissionActions { reviewOrRun(item) }
                     } else {
                         Button("Check Steam Play") { Task { await model.checkUpkeep() } }
                             .disabled(model.isBusy)
@@ -56,11 +56,12 @@ struct UpkeepSection: View {
                         .fontWeight(.medium)
                     Text(message)
                     HStack {
-                        Button("Show Logs") { model.selection = .logs }
+                        Button("Open Diagnostics") { model.selection = .logs }
                         Button("Check Steam Play") { Task { await model.checkUpkeep() } }
                         if model.upkeep.first == item {
-                            Button("Try Again") { Task { await model.runUpkeep(item) } }
+                            Button("Try Again") { reviewOrRun(item) }
                                 .buttonStyle(.borderedProminent)
+                                .tint(Color.duskControl)
                         }
                     }
                     .disabled(model.isBusy)
@@ -71,8 +72,9 @@ struct UpkeepSection: View {
             ForEach(model.upkeep) { item in
                 if item != activeItem {
                     LabeledContent {
-                        Button(buttonTitle(item)) { Task { await model.runUpkeep(item) } }
+                        Button(buttonTitle(item)) { reviewOrRun(item) }
                             .buttonStyle(.borderedProminent)
+                            .tint(Color.duskControl)
                             .disabled(model.isBusy || model.upkeep.first != item)
                     } label: {
                         Label {
@@ -93,6 +95,14 @@ struct UpkeepSection: View {
                     }
                 }
             }
+        }
+    }
+
+    private func reviewOrRun(_ item: Upkeep.Item) {
+        if item == .gameProfiles {
+            model.showRegistrationReview = true
+        } else {
+            Task { await model.runUpkeep(item) }
         }
     }
 
@@ -131,7 +141,7 @@ struct UpkeepSection: View {
     private func buttonTitle(_ item: Upkeep.Item) -> String {
         switch item {
         case .steamPlay: "Update Steam Play"
-        case .gameProfiles: "Register Profiles"
+        case .gameProfiles: "Review…"
         case .graphicsLayers: "Add Renderers"
         }
     }

@@ -16,7 +16,7 @@ enum Snapshotter {
         try? await Task.sleep(for: .milliseconds(600))
         let minimum = ProcessInfo.processInfo.environment["TANNIN_SNAPSHOT_MINIMUM"] == "1"
         let large = ProcessInfo.processInfo.environment["TANNIN_SNAPSHOT_LARGE"] == "1"
-        let size = minimum ? NSSize(width: 780, height: 520) : large ? NSSize(width: 1240, height: 800) : NSSize(width: 960, height: 700)
+        let size = minimum ? NSSize(width: 780, height: 520) : large ? NSSize(width: 1240, height: 800) : NSSize(width: 1120, height: 720)
         window(WindowID.main)?.setContentSize(size)
         // Controls are drawn greyed in a window that is not in front, so bring the app forward for its pictures.
         NSRunningApplication.current.activate(options: [.activateAllWindows])
@@ -43,7 +43,13 @@ enum Snapshotter {
                     try? items.write(to: folder.appending(path: "\(scenario.name)-\(name).txt"), atomically: true, encoding: .utf8)
                     continue
                 }
-                let isSheet = scenario.fixture.isShowingSteamPlaySheet || scenario.fixture.d3dMetalAdd != nil
+                switch scenario.name {
+                case "showcase-settings", "showcase-custom": model.gamePanel = .settings("1174180")
+                case "showcase-profile": model.gamePanel = .profile("1174180")
+                case "showcase-registration": model.showRegistrationReview = true
+                default: break
+                }
+                let isSheet = model.gamePanel != nil || model.showRegistrationReview || scenario.fixture.isShowingSteamPlaySheet || scenario.fixture.d3dMetalAdd != nil
                     || model.isReviewingReport || model.previewImpact != nil
                 await capture(WindowID.main, to: folder.appending(path: "\(scenario.name)-\(name).png"), sheet: isSheet)
                 if isSheet {
@@ -53,6 +59,8 @@ enum Snapshotter {
                         await checkKeyboard(sheet, to: folder.appending(path: "\(scenario.name)-\(name)"))
                     }
                     #endif
+                    model.gamePanel = nil
+                    model.showRegistrationReview = false
                     model.previewImpact = nil
                     model.isReviewingReport = false
                     model.isShowingSteamPlaySheet = false

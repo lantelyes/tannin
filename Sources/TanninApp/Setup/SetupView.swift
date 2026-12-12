@@ -1,14 +1,12 @@
 import SwiftUI
 import TanninCore
 
-/// The first-run window: one screen that changes as setup goes. Seven covers run across the top, the same for
-/// everyone; the middle holds the one thing to do, or what is happening.
-/// Everything shown is worked out from what is on disk, so the window can be closed and reopened at any point.
+/// Setup can be closed and reopened. The phase is derived from the current installation.
 struct SetupView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
-    /// This window's own sheet, so asking here does not also open one on the main window.
+    @Environment(\.colorScheme) private var scheme
     @State private var isAddingSteamPlay = false
     @AppStorage("setupDetailsExpanded") private var isShowingDetails = false
 
@@ -17,34 +15,35 @@ struct SetupView: View {
         let phase = model.setupPhase
 
         VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                SetupCoverBand(pictures: model.setupArt)
-                header(phase)
-                Group {
-                    if model.showGameWaitNotice {
-                        HStack {
-                            ProgressView().controlSize(.small)
-                            Text("Quit your game to continue setup.")
-                            Button("Cancel", role: .cancel) { model.waitCancelled = true }
+            GeometryReader { bounds in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        header(phase)
+                        if model.showGameWaitNotice {
+                            HStack {
+                                ProgressView().controlSize(.small)
+                                Text("Quit your game to continue setup.")
+                                Button("Cancel", role: .cancel) { model.waitCancelled = true }
+                            }
+                        } else {
+                            SetupAction(phase: phase, isAddingSteamPlay: $isAddingSteamPlay, finish: showMyGames)
                         }
-                    } else {
-                        SetupAction(phase: phase, isAddingSteamPlay: $isAddingSteamPlay, finish: showMyGames)
+                        if isShowingDetails {
+                            SetupDetails(phase: phase)
+                                .frame(width: 568)
+                                .padding(.top, 20)
+                        }
                     }
+                    .padding(.vertical, 20)
+                    .frame(maxWidth: .infinity, minHeight: bounds.size.height)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 30)
-            }
-            .frame(height: Self.bandHeight)
-
-            if isShowingDetails {
-                SetupDetails(phase: phase)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 14)
+                .scrollBounceBehavior(.basedOnSize)
             }
             footer(phase)
         }
-        .frame(width: 720)
-        // The pictures this Mac does not have yet are fetched for the window, not before anyone has opened it.
+        .frame(width: 780, height: 560)
+        .background { sky.ignoresSafeArea() }
+        .tint(Color.duskAccent)
         .task { await model.loadSetupArt() }
         .sheet(isPresented: $isAddingSteamPlay) {
             SteamPlaySheet(isForSetup: true)
@@ -56,59 +55,79 @@ struct SetupView: View {
         }
     }
 
-    /// The height of everything between the title bar and the footer. It is the same in every state, so the
-    /// window never changes size except for Details.
-    private static let bandHeight: CGFloat = 504
-
-    // MARK: Words
-
-    private func header(_ phase: SetupPhase) -> some View {
-        VStack(spacing: 0) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 72, height: 72)
-                .shadow(color: .black.opacity(0.22), radius: 6, y: 5)
-                .accessibilityHidden(true)
-            Text(title(phase))
-                .font(.title.bold())
-                .multilineTextAlignment(.center)
-                .padding(.top, 12)
-            Text(lead(phase))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 500)
-                .padding(.top, 8)
+    private var sky: some View {
+        ZStack {
+            Color.duskBackground
+            RadialGradient(colors: [Color(red: 1, green: 0.72, blue: 0.41).opacity(scheme == .dark ? 0.16 : 0.29), .clear],
+                           center: .topLeading, startRadius: 0, endRadius: 520)
+            RadialGradient(colors: [Color(red: 0.86, green: 0.13, blue: 0.32).opacity(0.24), .clear],
+                           center: .topTrailing, startRadius: 0, endRadius: 500)
         }
-        .padding(.horizontal, 30)
-        // The icon sits half over the covers.
-        .padding(.top, -40)
     }
 
-    private var gameCount: Int { model.library.all.count }
+    private func showsCovers(_ phase: SetupPhase) -> Bool {
+        guard !isShowingDetails else { return false }
+        return switch phase {
+        case .before, .done, .checking, .steamMissing: true
+        default: false
+        }
+    }
+
+    private func header(_ phase: SetupPhase) -> some View {
+        let fan = showsCovers(phase)
+        let size: CGFloat = isShowingDetails ? 62 : phase == .readyForSteamPlay ? 70 : 102
+        return VStack(spacing: 0) {
+            if fan {
+                SetupCoverBand(pictures: model.setupArt)
+                    .padding(.bottom, -52)
+            }
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: size, height: size)
+                .shadow(color: .black.opacity(0.18), radius: 9, y: 6)
+                .accessibilityHidden(true)
+
+            Text(title(phase))
+                .font(.system(size: isShowingDetails ? 25 : 33, weight: .bold))
+                .tracking(-1.05)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, isShowingDetails ? 10 : 19)
+
+            if !lead(phase).isEmpty {
+                Text(lead(phase))
+                    .font(.system(size: isShowingDetails ? 14 : 16))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 448)
+                    .lineSpacing(2)
+                    .padding(.top, 11)
+            }
+        }
+        .frame(maxWidth: 630)
+        .padding(.bottom, isShowingDetails ? 16 : 22)
+    }
 
     private func title(_ phase: SetupPhase) -> String {
         switch phase {
-        case .done: "Setup complete"
-        case .readyForSteamPlay: "Finish setting up Steam Play"
+        case .done:
+            switch model.setupDestination {
+            case .empty, .scanning: "Tannin is ready."
+            default: "Your library is ready."
+            }
+        case .readyForSteamPlay: "Enable Steam Play?"
         case .foreignTool: "Another tool changed Steam"
         case .addingSteamPlay: "Finishing setup…"
-        case .steamPlayRefused: "Allow Tannin to change Steam"
+        case .steamPlayRefused: "Allow Tannin to update Steam"
         case .steamPlayFailed: "Steam Play couldn’t be enabled"
-        case .registrationFailed: "Game profiles need to be registered"
+        case .registrationFailed: "Register game profiles"
         case .reopenFailed: "Steam didn’t reopen"
         case .paused: "Download paused"
         case .failed: "Setup stopped"
-        case .working(let work):
-            switch work.stage {
-            case .rosetta: "Installing Rosetta"
-            case .engineDownload: "Downloading Wine \(EngineSpec.forSetup.wine)"
-            case .engineUnpack: "Installing Wine"
-            case .bridgePrepare: "Preparing the Steam bridge"
-            case .bridgeDownload: "Downloading the Steam bridge"
-            case .bridgeBuild: "Installing the Steam bridge"
-            }
-        case .checking, .steamMissing, .before: "Play Windows games on your Mac"
+        case .working: "Getting Tannin ready"
+        case .checking, .steamMissing, .before: "Play Windows games\nin Steam for Mac."
         }
     }
 
@@ -117,28 +136,23 @@ struct SetupView: View {
         case .done:
             return model.setupDestination.caption
         case .readyForSteamPlay:
-            return "Wine and the Steam bridge are installed."
+            return "Quit any open games before you continue."
         case .steamPlayRefused:
-            return "In System Settings, open Privacy & Security → App Management and turn on Tannin. Then return here and try again."
+            return "In System Settings, open Privacy & Security → App Management. Turn on Tannin, then try again."
         case .steamPlayFailed(let message), .registrationFailed(let message):
             return message
         case .reopenFailed:
             return "Steam Play is installed. Open Steam to finish setup."
         case .foreignTool:
             return "Tannin won’t replace another tool. Undo the change in the other app, then check again."
-        case .working(let work), .paused(let work):
-            return work.downloadStep.map { "Download \($0) of 2" } ?? ""
+        case .working(let work):
+            return work.downloadStep == nil ? "" : "You can keep using Steam during the download."
         case .before:
-            switch gameCount {
-            case 0: return "Tannin lets you install Windows games from Steam."
-            case 1: return "One game in your Steam library is Windows-only."
-            default: return "\(gameCount) games in your Steam library are Windows-only."
-            }
-        case .failed, .addingSteamPlay, .checking, .steamMissing: return ""
+            return "Tannin adds Windows support to the Steam app you already use. You’ll review the changes before Steam restarts."
+        case .paused, .failed, .addingSteamPlay, .checking, .steamMissing:
+            return ""
         }
     }
-
-    // MARK: Footer
 
     private func footer(_ phase: SetupPhase) -> some View {
         HStack {
@@ -160,16 +174,12 @@ struct SetupView: View {
         .frame(height: 44, alignment: .top)
     }
 
-    /// The one button in the corner, which is never the main thing to do.
     @ViewBuilder private func corner(_ phase: SetupPhase) -> some View {
         switch phase {
-        case let .working(work):
-            Button("Pause") { model.pauseDownloads() }
-                .disabled(!work.canPause)
+        case .working, .addingSteamPlay:
+            EmptyView()
         case .readyForSteamPlay, .foreignTool, .steamPlayRefused, .steamPlayFailed, .registrationFailed, .reopenFailed:
             Button("Not Now", action: showMainWindow)
-        case .addingSteamPlay:
-            EmptyView()
         case .done:
             if !model.setupIsFirstRun {
                 Button("Close") { dismissWindow(id: WindowID.setup) }

@@ -1,53 +1,67 @@
 import SwiftUI
 import TanninCore
 
-/// The settings that belong to the renderer a game really gets, under that renderer's name. A game drawn by
-/// Wine itself, or one whose renderer is not known yet, has only the frame cap, under "Graphics".
+/// Offer only settings supported by the selected or automatic Direct3D renderer.
 struct GameRendererSettings: View {
     @Binding var draft: SettingsDraft
-    /// The renderer in effect: the one chosen, or what Automatic comes to.
     let renderer: GraphicsLayer?
 
     var body: some View {
-        Section(renderer.map { "\($0.title) Settings" } ?? "Direct3D Settings") {
+        Text(renderer.map { "\($0.title) settings" } ?? "Direct3D settings")
+            .font(.headline).padding(.leading, 4)
+        GameSection {
+            GameSettingRow(title: "Frame cap", symbol: "speedometer",
+                           reset: reset(to: GameSettings.Default.frameCap, binding: $draft.frameCap)) {
+                Picker("Frame cap", selection: $draft.frameCap) {
+                    ForEach(Set(SettingsDraft.frameCaps + [draft.frameCap]).sorted(), id: \.self) { cap in
+                        Text(cap == 0 ? "None" : "\(cap) fps").tag(cap)
+                    }
+                }.labelsHidden().fixedSize()
+            }
             switch renderer {
             case .d3dMetal:
-                Toggle(isOn: $draft.rayTracing) {
-                    Text("Ray Tracing")
-                    Text("Better lighting at a lower frame rate. Off by default on M1 and M2.")
-                }
-                Toggle(isOn: $draft.metalFX) {
-                    Text("MetalFX Upscaling")
-                    Text("Lets the game’s DLSS setting use Apple’s upscaler.")
-                }
+                Divider()
+                toggle(.tracing, symbol: "sun.max", caption: "Improves lighting at the cost of frame rate.",
+                       value: $draft.rayTracing, standard: GameSettings.Default.rayTracing)
+                Divider()
+                toggle(.metalFX, symbol: "arrow.up.left.and.arrow.down.right",
+                       caption: "Use Apple’s upscaler when DLSS is on in the game.",
+                       value: $draft.metalFX, standard: GameSettings.Default.metalFX)
+                Divider()
+                toggle(.metal4, symbol: "square.3.layers.3d", caption: "Turn off to use Metal 3.",
+                       value: $draft.metal4, standard: GameSettings.Default.metal4)
             case .dxmt:
-                Picker(selection: $draft.upscaling) {
-                    ForEach(GameSettings.upscalingFactors, id: \.self) { factor in
-                        Text(factor == 0 ? "Off" : "\(factor.formatted())×").tag(factor)
-                    }
-                } label: {
-                    Text("Upscaling")
-                    Text("Upscales the game with MetalFX. Lower the in-game resolution for better performance.")
+                Divider()
+                GameSettingRow(title: "Upscaling", symbol: "arrow.up.left.and.arrow.down.right",
+                               caption: "Use MetalFX to enlarge a lower-resolution image.",
+                               reset: reset(to: GameSettings.Default.upscaling, binding: $draft.upscaling)) {
+                    Picker("Upscaling", selection: $draft.upscaling) {
+                        ForEach(GameSettings.upscalingFactors, id: \.self) { factor in
+                            Text(factor == 0 ? "Off" : "\(factor.formatted())×").tag(factor)
+                        }
+                    }.labelsHidden().fixedSize()
                 }
             case .dxvk:
-                Toggle(isOn: $draft.backgroundEffects) {
-                    Text("Compile Shaders in the Background")
-                    Text("Reduces stutter when an effect first appears. Some effects may show up a moment late.")
-                }
+                Divider()
+                toggle(.compile, symbol: "sparkles",
+                       caption: "Reduces stutter. Some effects may appear a moment later.",
+                       value: $draft.backgroundEffects, standard: GameSettings.Default.backgroundEffects)
             case .automatic, nil:
                 EmptyView()
             }
-            Picker("Frame Cap", selection: $draft.frameCap) {
-                ForEach(SettingsDraft.frameCaps, id: \.self) { cap in
-                    Text(cap == 0 ? "None" : "\(cap) fps").tag(cap)
-                }
-            }
-            if renderer == .d3dMetal {
-                Toggle(isOn: $draft.metal4) {
-                    Text("Metal 4 Renderer")
-                    Text("The default on macOS 27. Turn off to use Metal 3.")
-                }
-            }
         }
+    }
+
+    private func toggle(_ field: PersonalSetting, symbol: String, caption: String,
+                        value: Binding<Bool>, standard: Bool) -> some View {
+        GameSettingRow(title: field.rawValue, symbol: symbol, caption: caption,
+                       reset: reset(to: standard, binding: value)) {
+            Toggle(field.rawValue, isOn: value).toggleStyle(.switch).labelsHidden()
+        }
+    }
+
+    private func reset<Value: Equatable>(to standard: Value, binding: Binding<Value>) -> (() -> Void)? {
+        guard binding.wrappedValue != standard else { return nil }
+        return { binding.wrappedValue = standard }
     }
 }

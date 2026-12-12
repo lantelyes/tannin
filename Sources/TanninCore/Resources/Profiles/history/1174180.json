@@ -1,0 +1,17 @@
+[
+  {
+    "revision": 3,
+    "date": "2026-12-11",
+    "changes": [
+      "Fixes a Vulkan stall in the opening cabin scene.",
+      "Fixes cropped fullscreen video and a visible Dock on Retina MacBooks."
+    ]
+  },
+  {
+    "revision": 1,
+    "date": "2026-12-06",
+    "changes": [
+      "Adds Rockstar sign-in fixes and sets Red Dead Redemption 2 to use Vulkan at launch."
+    ]
+  }
+]

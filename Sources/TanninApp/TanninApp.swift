@@ -10,11 +10,13 @@ struct TanninApp: App {
     var body: some Scene {
         Window("Tannin", id: WindowID.main) {
             RootView()
+                .tint(Color.duskAccent)
                 .onAppear { appDelegate.model = model }
                 .environment(model)
                 .environment(updates)
         }
-        .defaultSize(width: 960, height: 700)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1120, height: 720)
         .defaultLaunchBehavior(model.needsSetupAtLaunch ? .suppressed : .presented)
         .commands {
             SetupCommands()
@@ -23,6 +25,7 @@ struct TanninApp: App {
 
         Window("Set Up Tannin", id: WindowID.setup) {
             SetupView()
+                .tint(Color.duskAccent)
                 .onAppear { appDelegate.model = model }
                 .environment(model)
         }
@@ -32,6 +35,7 @@ struct TanninApp: App {
 
         Settings {
             SettingsView()
+                .tint(Color.duskAccent)
                 .environment(updates)
         }
 

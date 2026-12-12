@@ -58,6 +58,18 @@ struct Fixture {
     /// Every drawn state of the main window, by the name its picture is saved under.
     static var mainWindowScenarios: [(name: String, fixture: Fixture)] {
         [
+            ("showcase-home", showcase()),
+            ("showcase-library", showcase(.library)),
+            ("showcase-settings", showcase()),
+            ("showcase-custom", showcase(options: "NOTPROTON_ENV_TANNIN_LAYER=d3dmetal MTL_HUD_ENABLED=1 %command%")),
+            ("showcase-profile", showcase(state: .update, options: "MTL_HUD_ENABLED=1 %command%")),
+            ("showcase-missing", showcase(state: .install(.wine1123, bytes: 478_481_396))),
+            ("showcase-steam", showcase(.steamPlay)),
+            ("showcase-engines", showcase(.renderers)),
+            ("showcase-logs", showcase(.logs)),
+            ("showcase-activity", showcase(.activity, state: .update)),
+            ("showcase-general", showcase(.general)),
+            ("showcase-registration", showcase(.game("1174180"), register: true)),
             ("menu-ready", Fixture(status: ready, library: threeGames, selection: .game(lego.appID), runningGames: [silentHunter.appID])),
             ("menu-busy", Fixture(status: ready, library: threeGames, selection: .game(lego.appID),
                                   runningGames: [silentHunter.appID], preview: .waiting)),
@@ -88,6 +100,7 @@ struct Fixture {
             ("game-dxvk", chosen("NOTPROTON_RUNNER_VARIANT=tannin-plain-1123 NOTPROTON_TANNIN_DXVK_1123=1 DXVK_ASYNC=1 DXVK_FRAME_RATE=60 %command%", ran: nil)),
             ("profile-setup-missing", profileSetupFixture(.install(.wine1123, bytes: 478_481_396))),
             ("profile-setup-downloading", profileSetupFixture(.install(.wine1123, bytes: 478_481_396), stage: .installing)),
+            ("profile-setup-waiting", profileSetupFixture(.use(.wine1123), stage: .waitingForGame)),
             ("profile-setup-switching", profileSetupFixture(.use(.wine1123), stage: .applying)),
             ("profile-update-available", profileSetupFixture(.update)),
             ("profile-setup-ready", profileSetupFixture(.ready)),
@@ -417,6 +430,44 @@ struct Fixture {
                              options: String = "", is32Bit: Bool? = nil) -> LibraryGame {
         LibraryGame(appID: appID, name: name, install: install, sizeOnDisk: size, launchOptions: options,
                     is32Bit: is32Bit, art: GameArt(appID: appID, paths: .live))
+    }
+
+    /// Fixed sample library for public screenshots. Never export a player's play times or log.
+    private static func showcase(_ selection: SidebarSelection = .game("1174180"),
+                                 state: ProfileReadiness = .ready, options: String = "", register: Bool = false) -> Fixture {
+        let games: [(String, String, Int)] = [
+            ("1174180", "Red Dead Redemption 2", 43), ("1151640", "Horizon Zero Dawn", 31),
+            ("782330", "DOOM Eternal", 24), ("1190460", "Death Stranding", 20),
+            ("1091500", "Cyberpunk 2077", 14), ("377160", "Fallout 4", 12),
+            ("1449560", "Metro Exodus", 9), ("49520", "Borderlands 2", 3),
+            ("1895880", "Ratchet & Clank: Rift Apart", 0), ("292030", "The Witcher 3", 0),
+        ]
+        let sample = games.map { id, name, hours in
+            LibraryGame(appID: id, name: name, install: hours == 0 ? .notInstalled : .installed,
+                        sizeOnDisk: id == "1174180" ? 128_320_000_000 : nil,
+                        launchOptions: id == "1174180" ? options : "", is32Bit: false,
+                        art: GameArt(appID: id, paths: .live), minutesPlayed: hours * 60)
+        }
+        let titles = Library(installed: sample.filter(\.isInstalled), notInstalled: sample.filter { !$0.isInstalled })
+        var value = Fixture(status: ready(on: .wine1123), library: titles, logLines: log, selection: selection)
+        let id = "1174180"
+        value.status.steamRunning = true
+        value.engines = twoEngines
+        value.engines[0] = EngineRow(spec: .wine1123, isInstalled: true, isDefault: true,
+                                     games: Array(titles.installed.dropLast()).map(\.id), size: 1_300_000_000)
+        value.engines[1] = EngineRow(spec: .wine1119, isInstalled: true, isDefault: false, games: ["49520"], size: 1_280_000_000)
+        value.gameEngines[id] = GameEngine(pin: nil, runsOn: .wine1123)
+        value.gameEngines["49520"] = GameEngine(pin: .wine1119, runsOn: .wine1119)
+        value.gamesWithEnvironment = [id]
+        value.profileReadiness[id] = state
+        if case .install = state {
+            let missing = profileSetupFixture(state)
+            value.status = missing.status
+            value.engines = missing.engines
+            value.gameEngines = missing.gameEngines
+        }
+        if register { value.upkeep = [.gameProfiles] }
+        return value
     }
 
     private static var installingPreview: Fixture {

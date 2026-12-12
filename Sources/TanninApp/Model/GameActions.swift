@@ -5,7 +5,12 @@ extension AppModel {
     private func key(_ game: LibraryGame) -> DraftKey { DraftKey(account: account, id: game.appID) }
 
     func edits(_ game: LibraryGame) -> GameEdits {
-        drafts[key(game)] ?? GameEdits(saved: game.settings, window: fixedWindows[game.appID])
+        let id = game.appID
+        return drafts[key(game)] ?? GameEdits(saved: game.settings, window: fixedWindows[id],
+                                                profile: profileReadiness[id].map { $0 != .off },
+                                                wine: gameEngines[id]?.pin, engine: gameEngines[id]?.runsOn,
+                                                libraryWine: engines.first(where: \.isDefault)?.spec,
+                                                backup: environmentCopies[id], hasEnvironment: gamesWithEnvironment.contains(id))
     }
 
     func update(_ game: LibraryGame, _ change: (inout GameEdits) -> Void) {
@@ -65,8 +70,8 @@ extension AppModel {
     }
 
     func previewRequestsVulkan(_ game: LibraryGame) -> Bool {
-        guard edits(game).settings.layer == .automatic else { return false }
-        if game.settings.layer == .automatic { return requestsVulkan(game) }
+        guard edits(game).profile == true, edits(game).settings.layer == .automatic else { return false }
+        if fixtureActive || game.settings.layer == .automatic { return profileReadiness[game.appID] == .ready && vulkanRequests.contains(game.appID) }
         guard profileReadiness[game.appID] == .ready else { return false }
         let options = edits(game).settings.launchOptions(merging: game.launchOptions, engine: engine(for: game.appID))
         return ProfileRuntime.requestsVulkan(game.appID, options: options, install: game.installFolder, paths: .app)
@@ -88,7 +93,7 @@ extension AppModel {
 
     func needsRestart(_ game: LibraryGame) -> Bool {
         let edit = saving(game)
-        return status?.steamRunning == true && edit.settings.normalized != edit.original
+        return status?.steamRunning == true && edit.editsSteam
     }
 
     @discardableResult
@@ -98,7 +103,7 @@ extension AppModel {
         guard !fixtureActive, !isBusy, drafts[draftKey] != nil,
               !launch || action(for: game) == .saveAndPlay else { return false }
         let changes = saving(game)
-        if changes.original != changes.settings.normalized, !(await waitForGames()) { return false }
+        if changes.editsSteam || changes.profileChanged, !(await waitForGames()) { return false }
         guard !isBusy, draftKey == key(game), changes == saving(game) else { return false }
         activity = "Saving game settings"
         var saved = false
@@ -116,7 +121,10 @@ extension AppModel {
         } catch {
             fail(error, title: "Couldn’t save changes")
         }
-        if saved { drafts[draftKey] = nil }
+        if saved {
+            drafts[draftKey] = nil
+            if changes.wineChanged { forgetWantedEngine(for: id) }
+        }
         await refresh()
         activity = nil
         guard saved, reopened, draftKey == key(game), let current = library.game(id) else { return false }
@@ -128,7 +136,8 @@ extension AppModel {
     func saveBeforeQuit(_ games: [LibraryGame], approvedRestart: Bool) async -> Bool {
         guard !fixtureActive, !isBusy, games.count == drafts.count else { return false }
         let changes = games.map { (key($0), saving($0)) }
-        let editingOptions = changes.contains { $0.1.original != $0.1.settings.normalized }
+        guard !changes.contains(where: { $0.1.wineChanged }) else { return false }
+        let editingOptions = changes.contains { $0.1.editsSteam }
         let captured = drafts
         if editingOptions, !(await waitForGames()) { return false }
         guard !isBusy, captured == drafts, changes.allSatisfy({ $0.0.account == account }) else { return false }
@@ -213,6 +222,5 @@ extension AppModel {
     func reveal(_ game: LibraryGame) {
         search = ""
         selection = .game(game.appID)
-        gameToReveal = game.appID
     }
 }

@@ -784,3 +784,64 @@ private final class Calls: @unchecked Sendable {
     func add(_ item: String) { lock.withLock { items.append(item) } }
     var all: [String] { lock.withLock { items } }
 }
+
+
+@Suite struct GameSettingsRoutingTests {
+    @Test func oneSaveUpdatesTheGameOnlyAndKeepsItsManualArguments() throws {
+        let paths = try makeEngines([.wine1119, .wine1123])
+        defer { try? FileManager.default.removeItem(at: paths.home) }
+        let id = "1174180"
+        let engines = EngineStore(paths: paths)
+        let config = SteamConfig(paths: paths)
+        let store = GameProfileStore(paths: paths)
+        let account = try #require(config.settingsFile)
+        let source = try #require(engines.defaultEngine())
+        let target: EngineSpec = source == .wine1119 ? .wine1123 : .wine1119
+        let prefix = paths.steamData.appending(path: "steamapps/compatdata/\(id)/pfx")
+        try FileManager.default.createDirectory(at: prefix, withIntermediateDirectories: true)
+        try Data("saved".utf8).write(to: prefix.appending(path: "save"))
+        try config.setLaunchOptions(appID: id, "-skipintro")
+        var edit = GameEdits(saved: .init(), window: nil, profile: true, engine: source,
+                             libraryWine: source, hasEnvironment: true)
+        edit.setProfile(false)
+        edit.wine = target
+        edit.settings.performanceHUD = true
+        #expect(store.isEnabled(id))
+        #expect(engines.pin(appID: id) == nil)
+        try edit.apply(appID: id, account: account, paths: paths, restartApproved: false)
+        #expect(!store.isEnabled(id))
+        #expect(engines.pin(appID: id) == target)
+        #expect(engines.defaultEngine() == source)
+        #expect(engines.engine(for: "20") == source)
+        let saved = try #require(config.launchOptions(appID: id))
+        #expect(saved.contains("-skipintro"))
+        #expect(GameSettings(parsing: saved).performanceHUDOn)
+        #expect(EnvironmentCopy(paths: paths).info(appID: id)?.fromWine == source.wine)
+        #expect(try Data(contentsOf: prefix.appending(path: "save")) == Data("saved".utf8))
+    }
+
+    @Test func newBackupStopsAnUnreviewedWineChangeBeforeOptOut() throws {
+        let paths = try makeEngines([.wine1119, .wine1123])
+        defer { try? FileManager.default.removeItem(at: paths.home) }
+        let id = "1174180"
+        let engines = EngineStore(paths: paths)
+        let source = try #require(engines.defaultEngine())
+        let target: EngineSpec = source == .wine1119 ? .wine1123 : .wine1119
+        let prefix = paths.steamData.appending(path: "steamapps/compatdata/\(id)/pfx")
+        try FileManager.default.createDirectory(at: prefix, withIntermediateDirectories: true)
+        var edit = GameEdits(saved: .init(), window: nil, profile: true, engine: source,
+                             libraryWine: source, hasEnvironment: true)
+        edit.setProfile(false)
+        edit.wine = target
+        let copies = EnvironmentCopy(paths: paths)
+        try copies.make(appID: id, from: source, to: target)
+        let backup = try #require(copies.info(appID: id))
+        let account = try #require(SteamConfig(paths: paths).settingsFile)
+        #expect(throws: EngineStoreError.self) {
+            try edit.apply(appID: id, account: account, paths: paths, restartApproved: false)
+        }
+        #expect(copies.info(appID: id) == backup)
+        #expect(engines.pin(appID: id) == nil)
+        #expect(GameProfileStore(paths: paths).isEnabled(id))
+    }
+}

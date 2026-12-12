@@ -1,21 +1,14 @@
 import SwiftUI
 
-/// The small coloured tile in front of an engine or a renderer. Grey while the thing is not on this Mac.
+/// Native symbols stay distinguishable when Increase Contrast or Differentiate Without Color is on.
 struct ComponentTile: View {
     enum Kind {
         case engine, renderer
 
         var systemImage: String {
             switch self {
-            case .engine: "cpu"
-            case .renderer: "cube"
-            }
-        }
-
-        var color: Color {
-            switch self {
-            case .engine: .indigo
-            case .renderer: .teal
+            case .engine: "shippingbox"
+            case .renderer: "square.3.layers.3d"
             }
         }
     }
@@ -26,10 +19,9 @@ struct ComponentTile: View {
 
     var body: some View {
         Image(systemName: kind.systemImage)
-            .font(.system(size: size * 0.54, weight: .medium))
-            .foregroundStyle(.white)
+            .font(.system(size: size * 0.66, weight: .regular))
+            .foregroundStyle(isOnThisMac ? Color.duskAccent : .secondary)
             .frame(width: size, height: size)
-            .background(isOnThisMac ? AnyShapeStyle(kind.color.gradient) : AnyShapeStyle(.tertiary), in: .rect(cornerRadius: size * 0.27))
             .accessibilityHidden(true)
     }
 }

@@ -99,8 +99,9 @@ extension LogLine {
 /// status labels in the report, since a failure reason can include local paths.
 public struct ProfileSummary: Equatable, Sendable {
     public enum Selection: String, Sendable {
-        case standard = "Default"
-        case optimized = "Optimized"
+        case standard = "Off"
+        case unavailable = "None"
+        case optimized = "On"
     }
 
     public let selection: Selection
@@ -109,7 +110,7 @@ public struct ProfileSummary: Equatable, Sendable {
     public init(_ readiness: ProfileReadiness?) {
         switch readiness {
         case nil, .off:
-            selection = .standard
+            selection = readiness == nil ? .unavailable : .standard
             status = nil
         case .ready:
             selection = .optimized
@@ -231,7 +232,7 @@ public struct SteamPlayReport: Sendable {
             }
         }
         var result = ["Renderer preference · \(game.renderer)"]
-        if game.wantsVulkan { result.append("Profile request · Vulkan") }
+        if game.wantsVulkan { result.append("Next launch · Vulkan from game profile") }
         result.append("Fixed window · \(game.fixedWindow ?? "Off")")
         if game.id == "1174180" {
             result.append("Display requested in game · \(display ?? "Unknown")")

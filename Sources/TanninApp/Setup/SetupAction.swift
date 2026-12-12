@@ -13,7 +13,7 @@ struct SetupAction: View {
     private static let steamPage = URL(string: "https://store.steampowered.com/about/")!
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 13) {
             switch phase {
             case .checking:
                 ProgressView()
@@ -26,31 +26,48 @@ struct SetupAction: View {
                 }
 
             case let .before(needsRosetta, bytesLeft, fraction):
-                start(fraction > 0 ? "Continue" : "Set Up")
+                start(fraction > 0 ? "Continue Setup" : "Set Up Tannin")
                 Text(startCaption(needsRosetta: needsRosetta, bytesLeft: bytesLeft, isContinuing: fraction > 0))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 400)
+                    .frame(maxWidth: 495)
 
             case let .working(work):
                 SetupWait(work: work, state: .working)
+                if work.canPause {
+                    Button("Pause") { model.pauseDownloads() }
+                        .controlSize(.large)
+                }
 
             case let .paused(work):
                 SetupWait(work: work, state: .paused)
                 Button("Resume", action: run)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.duskControl)
                     .controlSize(.large)
                     .disabled(model.isBusy)
 
             case let .failed(message, work):
                 SetupWait(work: work, state: .failed(message))
                 Button(work.hasRetainedBytes ? "Resume" : "Try Again", action: run)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.duskControl)
                     .controlSize(.large)
                     .disabled(model.isBusy)
 
             case .readyForSteamPlay:
-                SteamPlayCard(isAddingSteamPlay: $isAddingSteamPlay)
+                SteamPlayCard()
+                    .frame(width: 530)
+                Button("Enable & Restart Steam") {
+                    Task { await model.addSteamPlayFromSetup() }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.duskControl)
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.isBusy)
 
             case .foreignTool:
                 if case .foreign(let path) = model.status?.steamPlay,
@@ -66,6 +83,7 @@ struct SetupAction: View {
                 ProgressView().controlSize(.small)
 
             case .steamPlayRefused:
+                Button("Review Changes…") { isAddingSteamPlay = true }
                 SteamPermissionActions {
                     Task { await model.addSteamPlayFromSetup() }
                 }
@@ -73,6 +91,7 @@ struct SetupAction: View {
             case .steamPlayFailed, .registrationFailed, .reopenFailed:
                 Button(retryTitle) { Task { await model.addSteamPlayFromSetup() } }
                     .buttonStyle(.borderedProminent)
+                    .tint(Color.duskControl)
                     .controlSize(.large)
                     .disabled(model.isBusy)
 
@@ -82,6 +101,7 @@ struct SetupAction: View {
                 } else {
                     Button(model.setupDestination == .empty ? "Done" : "Show My Games", action: finish)
                         .buttonStyle(.borderedProminent)
+                        .tint(Color.duskControl)
                         .controlSize(.extraLarge)
                         .keyboardShortcut(.defaultAction)
                 }
@@ -92,6 +112,7 @@ struct SetupAction: View {
     private func start(_ label: String) -> some View {
         Button(label, action: run)
             .buttonStyle(.borderedProminent)
+            .tint(Color.duskControl)
             .controlSize(.extraLarge)
             .keyboardShortcut(.defaultAction)
             .disabled(model.isBusy)
@@ -106,12 +127,11 @@ struct SetupAction: View {
     }
 
     private func startCaption(needsRosetta: Bool, bytesLeft: Int64, isContinuing: Bool) -> String {
-        let amount = bytesLeft == 0 ? "Downloads complete." :
-            isContinuing ? "\(bytesLeft.megabytes) left to download." : "\(bytesLeft.megabytes) to download."
-        let consent = needsRosetta
-            ? "Setup installs Rosetta, Apple’s translator for Intel code. By continuing, you accept Apple’s license for Rosetta."
-            : "You’ll review changes to Steam before they’re applied."
-        return "\(amount) \(consent)"
+        let amount = bytesLeft == 0 ? "Downloads complete" :
+            isContinuing ? "\(bytesLeft.megabytes) left to download" : "\(bytesLeft.megabytes) to download"
+        let caption = isContinuing ? amount : "\(amount) · 2 GB of space before games"
+        guard needsRosetta else { return caption }
+        return "\(caption)\nSetup installs Rosetta, Apple’s translator for Intel code. By continuing, you accept Apple’s license for Rosetta."
     }
 
     private func run() {

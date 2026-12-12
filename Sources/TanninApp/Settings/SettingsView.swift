@@ -1,6 +1,15 @@
 import SwiftUI
 
 struct SettingsView: View {
+    var body: some View {
+        GeneralForm()
+            .frame(width: 470)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The standard Settings window and Manage → General share preferences and updater state.
+struct GeneralForm: View {
     @Environment(Updates.self) private var updates
     @AppStorage("showMenuBarItem") private var showMenuBarItem = false
 
@@ -13,21 +22,22 @@ struct SettingsView: View {
                     Text("Launch games and check Steam Play.")
                 }
             }
-            Section("Tannin Updates") {
+            Section {
                 if updates.canUpdate {
                     Toggle(isOn: $updates.checksAutomatically) {
                         Text("Check for Updates Automatically")
-                        Text("Tannin checks once a day and asks before installing.")
+                        Text("Tannin checks daily and asks before installing.")
                     }
                     UpdateStatusRow()
                 } else {
-                    // A copy built without an update feed: there is nothing to check, so it only says what it is.
                     LabeledContent("Version", value: updates.currentVersion)
                 }
+            } header: {
+                Text("Tannin Updates")
+            } footer: {
+                Text("App updates include the latest game profiles.")
             }
         }
         .formStyle(.grouped)
-        .frame(width: 470)
-        .fixedSize(horizontal: false, vertical: true)
     }
 }

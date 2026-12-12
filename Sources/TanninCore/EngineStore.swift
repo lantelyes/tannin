@@ -15,7 +15,7 @@ public enum EngineStoreError: Error, CustomStringConvertible {
         case let .notInstalled(name): return "\(name) isn’t installed."
         case .gameRunning: return "Quit the Windows game that’s running, then try again."
         case .reviewChanged: return "The installation changed. Review the changes again before continuing."
-        case let .profileRequired(name): return "A game profile requires \(name). Choose Default for that game before removing this version."
+        case let .profileRequired(name): return "A game profile requires \(name). Turn off the profile in Game Settings before removing this version."
         }
     }
 }

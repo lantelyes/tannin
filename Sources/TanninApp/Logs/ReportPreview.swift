@@ -9,9 +9,12 @@ struct ReportPreview: View {
     @State private var review: SteamPlayReport.Review?
     @State private var failed = false
 
-    init(report: SteamPlayReport) {
+    init(report: SteamPlayReport, gameID: String? = nil) {
         _report = State(initialValue: report)
-        _scope = State(initialValue: SteamPlayReport.Scope(gameID: report.suggestedGame))
+        // A direct game-page review must never silently select another game.
+        let wanted = gameID ?? report.suggestedGame
+        let installed = report.games.first { $0.id == wanted }
+        _scope = State(initialValue: SteamPlayReport.Scope(gameID: installed?.id))
     }
 
     var body: some View {
@@ -71,6 +74,7 @@ struct ReportPreview: View {
                 }
                 .disabled(review?.scope != scope)
                 .keyboardShortcut(.defaultAction)
+                .tint(Color.duskControl)
             }
         }
         .padding(20)

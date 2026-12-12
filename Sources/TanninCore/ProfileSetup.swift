@@ -83,6 +83,8 @@ public struct ProfileSetup: Sendable {
         var captured = false
         var mapping: String?
         var options: String?
+        // Absent in pre-0.12 journals. Never infer ownership of saved launch options.
+        var account: URL?
         var record: Data?
         var backupID = UUID()
         var backedUp = false
@@ -95,9 +97,12 @@ public struct ProfileSetup: Sendable {
     }
 
     func capture(_ saved: inout Checkpoint, id: String, tool: ProfileSteamTool, config: SteamConfig) throws {
+        let account = try config.localConfig()
+        guard saved.account == nil || saved.account == account else { throw GameSaveError.accountChanged }
         let mapping = try VDF.load(paths.steamConfig).value(at: SteamConfig.mappingPath + [id])
         saved.mapping = mapping.map { VDF.serialize(.object([VDFPair(id, $0)])) }
-        saved.options = try VDF.load(config.localConfig()).value(at: SteamConfig.launchOptionsPath(id))?.string
+        saved.account = account
+        saved.options = try VDF.load(account).value(at: SteamConfig.launchOptionsPath(id))?.string
         let record = tool.record(id)
         saved.record = FileManager.default.fileExists(atPath: record.path) ? try Data(contentsOf: record) : nil
         saved.captured = true
@@ -105,6 +110,8 @@ public struct ProfileSetup: Sendable {
 
     func restore(_ saved: Checkpoint, id: String, tool: ProfileSteamTool, config: SteamConfig) throws {
         guard saved.captured else { return }
+        // Validate before changing even shared routing, including on the error recovery path.
+        if let account = saved.account, config.settingsFile != account { throw GameSaveError.accountChanged }
         let mapping = try saved.mapping.flatMap { try VDF.parse($0)[id] }
         let path = SteamConfig.mappingPath + [id]
         if try VDF.load(paths.steamConfig).value(at: path) != mapping {
@@ -112,9 +119,11 @@ public struct ProfileSetup: Sendable {
                 if let mapping { vdf.set(mapping, at: path) } else { vdf.remove(at: path) }
             }
         }
-        if try VDF.load(config.localConfig()).value(at: SteamConfig.launchOptionsPath(id))?.string != saved.options {
+        // A legacy checkpoint may restore its shared tool, never another account's launch options.
+        if let account = saved.account, try VDF.load(account).value(at: SteamConfig.launchOptionsPath(id))?.string != saved.options {
+            guard config.settingsFile == account else { throw GameSaveError.accountChanged }
             let path = SteamConfig.launchOptionsPath(id)
-            try config.edit(config.localConfig()) { vdf in
+            try config.edit(account) { vdf in
                 if let options = saved.options { vdf.set(.string(options), at: path) } else { vdf.remove(at: path) }
             }
         }
@@ -123,14 +132,24 @@ public struct ProfileSetup: Sendable {
         else if FileManager.default.fileExists(atPath: record.path) { try FileManager.default.removeItem(at: record) }
     }
 
-    public func run(_ id: String, context: WorkContext, reviewedBackup: EnvironmentCopy.Info? = nil, stage: @Sendable (ProfileSetupStage) -> Void) throws {
+    public func run(_ id: String, context: WorkContext, approvedAccount: URL?,
+                    reviewedBackup: EnvironmentCopy.Info? = nil,
+                    restartApproved: Bool = false, stage: @Sendable (ProfileSetupStage) -> Void) throws {
         try GameProfile.validateAppID(id)
         try ProfileRuntime.lock(store.root.appending(path: "setup.lock")) {
-            try runLocked(id, context: context, reviewedBackup: reviewedBackup, stage: stage)
+            try runLocked(id, context: context, approvedAccount: approvedAccount, reviewedBackup: reviewedBackup,
+                          restartApproved: restartApproved, stage: stage)
         }
     }
 
-    private func runLocked(_ id: String, context: WorkContext, reviewedBackup: EnvironmentCopy.Info?, stage: @Sendable (ProfileSetupStage) -> Void) throws {
+    private func runLocked(_ id: String, context: WorkContext, approvedAccount: URL?, reviewedBackup: EnvironmentCopy.Info?,
+                           restartApproved: Bool, stage: @Sendable (ProfileSetupStage) -> Void) throws {
+        let config = SteamConfig(paths: paths)
+        guard let approvedAccount else { throw GameSaveError.accountChanged }
+        func verifyAccount() throws {
+            guard config.settingsFile == approvedAccount else { throw GameSaveError.accountChanged }
+        }
+        try verifyAccount()
         let state = inspect([id])[id]
         if state == .ready { return }
         if case .blocked(let message) = state { throw ProfileError(message) }
@@ -142,6 +161,7 @@ public struct ProfileSetup: Sendable {
         let tool = ProfileSteamTool(store: store, spec: required)
         let file = journal(id)
         var previous = fm.fileExists(atPath: file.path) ? try load(file) : nil
+        if let owner = previous?.account, owner != approvedAccount { throw GameSaveError.accountChanged }
         let steam = SteamInstall(paths: paths)
         if previous?.finished == true {
             if previous?.restart == true && !steam.isRunning() { try SteamLauncher(paths: paths).openSteam() }
@@ -172,16 +192,22 @@ public struct ProfileSetup: Sendable {
         try context.cancellation?.check()
         try waitForGames()
         stage(state == .update ? .updating : .applying)
+        try verifyAccount()
+        guard store.isEnabled(id) else { throw GameSaveError.conflict }
         let wasOpen = steam.isRunning()
+        guard !wasOpen || restartApproved else {
+            throw ProfileError("Steam opened during setup. Review the restart and try again.")
+        }
         let restart = wasOpen || previous?.restart == true
-        let config = SteamConfig(paths: paths)
         var checkpoint = previous ?? Checkpoint(restart: restart, updatingProfile: state == .update)
+        if !checkpoint.captured { checkpoint.account = approvedAccount }
         checkpoint.restart = restart
         try ProfileAuthoring.write(checkpoint, to: file)
         previous = checkpoint
         do {
             if wasOpen { try SteamAddon(paths: paths).stopSteam() }
             guard !steam.isRunning(), !WindowsGames.anyRunning(paths: paths) else { throw UpkeepError.gameRunning }
+            try verifyAccount()
             let mapping = config.compatTool(appID: id)
             if checkpoint.updatingProfile == true && (mapping != tool.name || engines.engine(for: id) != required || !store.isEnabled(id)) {
                 try fm.removeItem(at: file)
@@ -192,7 +218,10 @@ public struct ProfileSetup: Sendable {
             }
             if checkpoint.captured {
                 try restore(checkpoint, id: id, tool: tool, config: config)
-            } else if checkpoint.updatingProfile != true {
+            }
+            if checkpoint.updatingProfile != true && (!checkpoint.captured || checkpoint.account == nil) {
+                // After legacy routing recovery, take a fresh snapshot of the reviewed account.
+                checkpoint.account = approvedAccount
                 try capture(&checkpoint, id: id, tool: tool, config: config)
             }
             try ProfileAuthoring.write(checkpoint, to: file)
@@ -210,17 +239,21 @@ public struct ProfileSetup: Sendable {
                     guard copies.info(appID: id) == reviewedBackup else {
                         throw ProfileError("The backup changed. Review it before setting up this game.")
                     }
+                    try verifyAccount()
                     try copies.make(appID: id, from: from, to: required, setupID: checkpoint.backupID)
                 }
                 checkpoint.backedUp = true
                 try ProfileAuthoring.write(checkpoint, to: file)
                 previous = checkpoint
             }
+            try verifyAccount()
             try tool.install(ids: [id], updateMappings: false)
             if from != required || config.compatTool(appID: id) != tool.name {
                 let pin = from == required ? engines.pin(appID: id) : required
+                try verifyAccount()
                 try GameMove(paths: paths).move(appID: id, to: pin, now: Date(), backupMade: true)
             }
+            try verifyAccount()
             guard config.compatTool(appID: id) == tool.name, engines.engine(for: id) == required,
                   tool.payloadIsCurrent(ids: [id]),
                   try tool.installedProfileState(profile, usesBundledRecipe: store.effectiveCatalog(id).root == store.catalog.root) == .ready
@@ -232,6 +265,7 @@ public struct ProfileSetup: Sendable {
             var recoveryError: Error?
             if var saved = previous, saved.captured, !steam.isRunning() {
                 do {
+                    try verifyAccount()
                     let selected = tool.underlyingTool(config.compatTool(appID: id), for: id)
                     if selected == nil || EngineSpec.named(tool: selected ?? "") != nil {
                         try restore(saved, id: id, tool: tool, config: config)

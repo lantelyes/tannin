@@ -54,22 +54,40 @@ struct LogsView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer(count: lines.count, selected: selected) }
-        .navigationTitle("Steam Play Log")
-        .searchable(text: $search, placement: .toolbar, prompt: "Search logs")
-        .toolbar {
-            ToolbarItem {
+        .safeAreaInset(edge: .top, spacing: 12) {
+            HStack(spacing: 14) {
                 Picker("Show", selection: $filter) {
                     ForEach(LogFilter.allCases) { filter in
                         Text(filter.title).tag(filter)
                     }
                 }
                 .pickerStyle(.segmented)
+                .tint(Color.duskControl)
+                .labelsHidden()
+                .fixedSize()
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    TextField("Search logs", text: $search)
+                        .textFieldStyle(.plain)
+                    if !search.isEmpty {
+                        Button("Clear Search", systemImage: "xmark.circle.fill") { search = "" }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .background(.quaternary.opacity(0.54), in: .capsule)
             }
+            .padding(.top, 9)
         }
         .alert("Couldn’t copy the selection", isPresented: $failedToCopy) { Button("OK") {} }
-        .sheet(isPresented: $model.isReviewingReport) {
+        .sheet(isPresented: $model.isReviewingReport, onDismiss: { model.reportGameID = nil }) {
             if let status = model.status {
-                ReportPreview(report: snapshot(status, visible: lines, selected: selected))
+                ReportPreview(report: snapshot(status, visible: lines, selected: selected),
+                              gameID: model.reportGameID)
             }
         }
     }
@@ -134,7 +152,8 @@ struct LogsView: View {
                 Divider()
             }
             HStack {
-                Text("\(count) shown · Last 400 lines")
+                Text("\(count) shown")
+                    .help("Tannin keeps the last 400 log lines.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -142,8 +161,13 @@ struct LogsView: View {
                     NSWorkspace.shared.activateFileViewerSelecting([model.logFile])
                 }
                 .disabled(model.logLines.isEmpty)
-                Button("Review Report…") { model.isReviewingReport = true }
-                    .disabled(model.status == nil)
+                Button("Review Report…") {
+                    model.reportGameID = nil
+                    model.isReviewingReport = true
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color.duskControl)
+                .disabled(model.status == nil)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)

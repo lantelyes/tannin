@@ -12,17 +12,13 @@ struct EnginesSection: View {
     }
 
     var body: some View {
-        Section("Wine Versions") {
+        ComponentGroup(title: "Wine versions") {
             ForEach(model.engines) { row in
-                LabeledContent {
+                if row.id != model.engines.first?.id { Divider() }
+                ComponentRow(kind: .engine, title: row.spec.title, installed: row.isInstalled) {
+                    caption(row)
+                } controls: {
                     control(row)
-                } label: {
-                    Label {
-                        Text(row.spec.title)
-                        caption(row)
-                    } icon: {
-                        ComponentTile(kind: .engine, isOnThisMac: row.isInstalled)
-                    }
                 }
             }
         }
@@ -69,7 +65,7 @@ struct EnginesSection: View {
     }
 
     private func installedCaption(_ row: EngineRow) -> String {
-        var facts = [row.games.count.gamesPhrase]
+        var facts = row.isDefault ? ["Default", row.games.count.gamesPhrase] : [row.games.count.gamesPhrase]
         if let size = row.size { facts.append(size.formatted(.byteCount(style: .file))) }
         return facts.joined(separator: " · ")
     }
@@ -91,17 +87,27 @@ struct EnginesSection: View {
                     .disabled(model.isBusy || !setupHasInstalledAnEngine)
             }
         } else {
-            StateLabel(row.isDefault ? "Default" : "Installed", .ok)
-            Menu("More options for \(row.spec.title)", systemImage: "ellipsis") {
+            if row.isDefault {
+                Image(systemName: "checkmark")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.duskAccent)
+                    .accessibilityLabel("Default Wine version")
+            } else {
                 Button("Make Default…") { request(row.spec, .makeDefault) }
-                    .disabled(row.isDefault)
+                    .disabled(model.isBusy)
+            }
+            Menu("More options for \(row.spec.title)", systemImage: "ellipsis.circle") {
                 Button("Show in Finder") { model.showEngineInFinder(row.spec) }
-                Divider()
-                Button("Remove…") { request(row.spec, .remove) }
-                    .disabled(row.isDefault)
+                if !row.isDefault {
+                    Divider()
+                    Button("Remove…") { request(row.spec, .remove) }
+                }
             }
             .labelStyle(.iconOnly)
+            .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
+            .imageScale(.large)
+            .frame(width: 26, height: 26)
             .fixedSize()
             .disabled(model.isBusy)
         }
