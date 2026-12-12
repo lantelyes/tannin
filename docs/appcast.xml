@@ -7,14 +7,14 @@
     <description>Updates for Tannin.</description>
     <language>en</language>
     <item>
-      <title>Tannin 0.10.0</title>
-      <pubDate>Fri, 11 Dec 2026 16:56:48 +0000</pubDate>
-      <sparkle:version>0.10.0</sparkle:version>
-      <sparkle:shortVersionString>0.10.0</sparkle:shortVersionString>
+      <title>Tannin 0.11.0</title>
+      <pubDate>Sat, 12 Dec 2026 17:21:46 +0000</pubDate>
+      <sparkle:version>0.11.0</sparkle:version>
+      <sparkle:shortVersionString>0.11.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-      <sparkle:releaseNotesLink>https://lantelyes.github.io/tannin/notes/0.10.0.html</sparkle:releaseNotesLink>
-      <enclosure url="https://github.com/lantelyes/tannin/releases/download/v0.10.0/Tannin-0.10.0.zip" length="6224150" type="application/octet-stream" sparkle:edSignature="gXbnqy7RQWyj4cg67OA9X+KjxvxeCh3afTkL6N1xOqZcJLz78c4xNqVsO46sz1loZgGua8EVo62Qok5/9J0lCw=="/>
+      <sparkle:releaseNotesLink>https://lantelyes.github.io/tannin/notes/0.11.0.html</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/lantelyes/tannin/releases/download/v0.11.0/Tannin-0.11.0.zip" length="6725575" type="application/octet-stream" sparkle:edSignature="znVVwnG6u2/K+WIFa5f2kVElrh8zT9DluzbOxyd6MLyjtTuIa9JRFt4oED+GDRlQj/V2YNGiuV4788KfG7x2Dg=="/>
     </item>
   </channel>
 </rss>

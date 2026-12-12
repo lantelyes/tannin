@@ -3,7 +3,7 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
-## 0.11.0 (not released yet)
+## 0.11.0 (December 12, 2026)
 
 - Game pages show which profile, Wine version, and renderer a game uses. If a Wine download is paused, you can see the version still in use and resume the download.
 - Before changing Wine, review which games will switch versions and which backups Tannin will replace.
