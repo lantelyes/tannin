@@ -3,6 +3,14 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
+## 0.11.0 (not released yet)
+
+- Game pages show which profile, Wine version, and renderer a game uses. If a Wine download is paused, you can see the version still in use and resume the download.
+- Before changing Wine, review which games will switch versions and which backups Tannin will replace.
+- Steam Play shows what needs attention after an update and how much of each file has downloaded.
+- In Logs, choose **Review Report** to see exactly what you’ll copy. You can limit the report to one game.
+- If Steam Play offers **Register Profiles** after updating, quit your games and choose it to refresh the shared profile files. Steam will restart if it’s open. Your games keep their Wine settings.
+
 ## 0.10.0 (December 11, 2026)
 
 - When an installed game profile has an update, choose **Update Profile** on the game page. Tannin remembers each game's Wine selection and profile preference.
