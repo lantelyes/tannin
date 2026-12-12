@@ -1,89 +1,150 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tannin: Steam Play, on your Mac</title>
-<meta name="description" content="Tannin adds Steam Play to Steam for Mac, so your Windows games get an Install button too. Free and open source.">
-<meta property="og:title" content="Tannin: Steam Play, on your Mac">
-<meta property="og:description" content="Tannin adds Steam Play to Steam for Mac, so your Windows games get an Install button too. Free and open source.">
-<meta property="og:image" content="https://lantelyes.github.io/tannin/screenshots/game-light.png">
-<link rel="icon" href="icon.png">
-<link rel="stylesheet" href="site.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Tannin — Windows games in Steam for Mac</title>
+  <meta name="description" content="Install and play compatible Windows games in Steam for Mac with Tannin. Free and open source for Apple silicon.">
+  <meta property="og:title" content="Tannin — Windows games in Steam for Mac">
+  <meta property="og:description" content="Install and play compatible Windows games in your usual Steam library. Free and open source for Apple silicon.">
+  <meta property="og:image" content="https://lantelyes.github.io/tannin/screenshots/game-light.png">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="vista.css">
 </head>
 <body>
-
-<header class="wrap nav">
-  <span class="name">Tannin</span>
-  <nav class="links" aria-label="Site">
-    <a href="whats-new.html">What’s new</a>
-    <a href="https://github.com/lantelyes/tannin">GitHub</a>
+<header class="hero" id="top">
+  <nav class="wrap" aria-label="Primary">
+    <a class="brand" href="#top"><img src="icon.png" alt="">Tannin</a>
+    <div class="links">
+      <a href="#install">How to install</a>
+      <a href="whats-new.html">What’s new</a>
+      <a href="https://github.com/lantelyes/tannin">GitHub
+        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg>
+      </a>
+    </div>
   </nav>
+
+  <h1>Windows games.<br>On your Mac.</h1>
+  <p class="lead">Tannin lets you install and play compatible Windows games right in Steam for Mac.</p>
+  <!-- The release and preview scripts update the version in both the URL and label. -->
+  <a class="get" href="https://github.com/lantelyes/tannin/releases/download/v0.12.0/Tannin-0.12.0.zip">Download Tannin 0.12.0<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3"/></svg></a>
+  <p class="meta">Apple silicon <span>·</span> macOS 26+ <span>·</span> Free test build</p>
+
+  <figure id="tour">
+    <picture class="screen">
+      <source media="(prefers-color-scheme: dark)" srcset="screenshots/game-dark.png">
+      <img src="screenshots/game-light.png" alt="Home in Tannin with Red Dead Redemption 2 selected" width="1120" height="720" fetchpriority="high">
+    </picture>
+    <figcaption>
+      <div class="tabs" role="group" aria-label="Explore Tannin" hidden>
+        <button aria-pressed="true" data-shot="game">Home</button>
+        <button aria-pressed="false" data-shot="settings">Game Settings</button>
+        <button aria-pressed="false" data-shot="profile-update">Updates</button>
+        <button aria-pressed="false" data-shot="renderers">Wine</button>
+      </div>
+      <p id="caption" aria-live="polite">Pick a game and press Play. Tannin applies its game profile automatically when one is available.</p>
+    </figcaption>
+  </figure>
 </header>
 
-<main>
-  <div class="wrap hero">
-    <img class="icon" src="icon.png" width="128" height="128" alt="">
-    <h1>Steam Play, on your Mac.</h1>
-    <p class="sub">Tannin adds Steam Play to Steam for Mac, so your Windows games get an Install button too. Free and open source.</p>
-    <!-- scripts/release.sh rewrites the next line for each release. -->
-    <a class="btn" href="https://github.com/lantelyes/tannin/releases/download/v0.12.0/Tannin-0.12.0.zip">Download Tannin 0.12.0</a>
-    <p class="fine">Requires Apple silicon and macOS 26 or later.<br>This is an early test build, tested on one Mac.</p>
-  </div>
-
-  <div class="wrap">
+<main class="wrap">
+  <section class="row section">
+    <div>
+      <span class="eyebrow">Steam Play</span>
+      <h2>Keep your<br>Steam library.</h2>
+      <p>Keep using the Steam app you already have. Tannin adds an Install button for Windows games and sets up Wine to run them.</p>
+      <p>Customize one game without changing the rest of your library. Pick a different renderer and keep the fixes that work with it.</p>
+      <a href="https://github.com/lantelyes/tannin/blob/main/FINDINGS.md">See what’s been tested ↗</a>
+    </div>
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="screenshots/game-dark.png">
-      <img class="shot" src="screenshots/game-light.png" width="1920" height="1400" alt="Red Dead Redemption 2 in Tannin with the Optimized profile selected">
+      <source media="(prefers-color-scheme: dark)" srcset="screenshots/setup-dark.png">
+      <img src="screenshots/setup-light.png" alt="Tannin’s first setup window" loading="lazy" width="780" height="592">
     </picture>
-  </div>
+  </section>
 
-  <div class="col">
-    <section>
-      <h2>Install</h2>
-      <ol>
-        <li>Unzip the download and drag Tannin to your Applications folder.</li>
-        <li>Open Tannin. macOS blocks it the first time because the app isn’t notarized. Go to System Settings &gt; Privacy &amp; Security and click Open Anyway.</li>
-        <li>Click Set Up. After the download (about 650 MB), click Review Changes, then Enable Steam Play. Steam quits and reopens.</li>
-        <li>Optional: for Direct3D 12 games, add Apple’s D3DMetal in Engines &amp; Renderers. It’s part of the <a href="https://developer.apple.com/download/all/?q=game%20porting%20toolkit">Game Porting Toolkit</a>, a free download from Apple.</li>
-      </ol>
-      <p>Choose a Windows game in Tannin. If you need to install it, click Install in Steam. Follow any setup prompts on the game’s page, then click Play.</p>
-    </section>
+  <section class="setup" id="install">
+    <h2>Get set up.</h2>
+    <p class="intro">You’ll need about 2 GB free before installing games. Put Steam for Mac in Applications and sign in once.</p>
+    <ol>
+      <li>
+        <h3>Open Tannin</h3>
+        <p>Unzip the <a href="https://github.com/lantelyes/tannin/releases">download</a>, drag Tannin to Applications, then open it. This test build isn’t notarized. If macOS blocks it and you trust the download, choose <strong>Open Anyway</strong> in System Settings → Privacy &amp; Security.</p>
+      </li>
+      <li>
+        <h3>Enable Steam Play</h3>
+        <p>Click <strong>Set Up Tannin</strong> to download about 650 MB. Review the changes and choose <strong>Enable &amp; Restart Steam</strong>. Tannin adds a file to Steam, re-signs it and restarts it.</p>
+      </li>
+      <li>
+        <h3>Pick a game</h3>
+        <p>Choose <strong>Install in Steam</strong> if needed. Follow any setup prompts on the game’s page, then press <strong>Play</strong> in Tannin or Steam.</p>
+      </li>
+    </ol>
+  </section>
 
-    <section>
-      <h2>How it works</h2>
-      <p>A Windows game expects four things a Mac doesn’t have. Tannin sets up a translator for each.</p>
-      <div class="pairs">
-        <table>
-          <thead>
-            <tr><th scope="col">The game expects</th><th scope="col">Translated by</th><th scope="col">Your Mac has</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>Windows</td><td>Wine</td><td>macOS</td></tr>
-            <tr><td>Direct3D graphics</td><td>A renderer (D3DMetal, DXMT, or DXVK)</td><td>Metal</td></tr>
-            <tr><td>An Intel processor</td><td>Rosetta</td><td>Apple silicon</td></tr>
-            <tr><td>Steam for Windows</td><td>The Steam bridge</td><td>Steam for Mac</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p>Tannin also adds Steam Play to Steam for Mac. That’s what gives Windows games an Install button and starts them through all four when you click Play. It does that by adding one file to Steam and re-signing the app. To undo it, open Steam Play, click Remove under Manage, then confirm Remove Steam Play. Tannin restores a Valve-signed copy of Steam.</p>
-    </section>
-
-    <section>
-      <h2>Known limits</h2>
-      <ul>
-        <li>Direct3D 12 games need Apple’s D3DMetal.</li>
-        <li>Direct3D 9 games run on WineD3D, which is slower.</li>
-        <li>When Steam updates to a build Tannin doesn’t support yet, Steam Play turns off until Tannin is updated. Mac games keep working.</li>
-        <li>Games with kernel-level anti-cheat don’t run.</li>
-      </ul>
-    </section>
-  </div>
+  <section class="questions">
+    <h2>Good to know.</h2>
+    <div>
+      <details>
+        <summary>Will my games work?</summary>
+        <p>This early build has been tested on one Mac. Games that require kernel-level anti-cheat won’t run. Direct3D 12 games need D3DMetal from <a href="https://developer.apple.com/download/all/?q=game%20porting%20toolkit">Apple’s Game Porting Toolkit</a>. Add it in Wine &amp; Graphics. Check the <a href="https://github.com/lantelyes/tannin/blob/main/FINDINGS.md">test notes</a> before downloading a large game.</p>
+      </details>
+      <details>
+        <summary>What if macOS blocks the change to Steam?</summary>
+        <p>In System Settings → Privacy &amp; Security → App Management, allow Tannin to update Steam. Then click <strong>Try Again</strong> in Tannin.</p>
+      </details>
+      <details>
+        <summary>How do I update?</summary>
+        <p>Choose <strong>Tannin → Check for Updates</strong>. If Steam Play offers <strong>Register Profiles</strong>, quit your games first. Steam will restart if it’s open. Choose <strong>Update Profile</strong> on a game’s page to review new fixes. Your personal settings stay in place.</p>
+      </details>
+      <details>
+        <summary>What if Steam updates first?</summary>
+        <p>If Steam changes to a version Tannin doesn’t support yet, Windows games won’t launch. Open <strong>Steam Play</strong> to check for a Tannin update. Your Mac games keep working.</p>
+      </details>
+      <details>
+        <summary>Can I undo the changes to Steam?</summary>
+        <p>Yes. Open Steam Play, choose <strong>Remove</strong> and confirm <strong>Remove Steam Play</strong>. Tannin restores a Valve-signed copy of Steam.</p>
+      </details>
+      <details>
+        <summary>Is Tannin free?</summary>
+        <p>Yes. Tannin is free and <a href="https://github.com/lantelyes/tannin">open source</a>. You’ll need a Steam account and the games you want to play.</p>
+      </details>
+    </div>
+  </section>
 </main>
-
-<footer class="wrap foot">
-  Tannin is free software, licensed under GPL-3.0. <a href="https://github.com/lantelyes/tannin">Source on GitHub</a>. Not affiliated with Valve, Apple, or CodeWeavers.
+<footer class="wrap">
+  <div class="foot">
+    <a class="brand" href="#top"><img src="icon.png" alt="">Tannin</a>
+    <div class="links">
+      <a href="https://github.com/lantelyes/tannin">Source code</a>
+      <a href="https://github.com/lantelyes/tannin/issues">Report an issue</a>
+      <a href="https://github.com/lantelyes/tannin/blob/main/LICENSE">GPL-3.0</a>
+    </div>
+  </div>
+  <p class="legal">Tannin is independent of Valve, Apple and CodeWeavers. Steam is a trademark of Valve Corporation. Game artwork belongs to its publishers.</p>
 </footer>
-
+<script>
+  const tabs = document.querySelector('.tabs');
+  const dark = document.querySelector('.screen source');
+  const image = document.querySelector('.screen img');
+  const caption = document.getElementById('caption');
+  const shots = {
+    game: [image.alt, caption.textContent],
+    settings: ['Game Settings for Red Dead Redemption 2', 'See what the profile sets for the next launch. Change one setting and keep the other fixes.'],
+    'profile-update': ['An update to the Red Dead Redemption 2 profile', 'See which fixes are new and what stays the same before you update a game profile.'],
+    renderers: ['Wine versions and graphics renderers in Tannin', 'Check which games use each Wine version before you change the library default.']
+  };
+  const buttons = tabs.querySelectorAll('button');
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      const shot = button.dataset.shot;
+      for (const item of buttons) item.setAttribute('aria-pressed', String(item === button));
+      dark.srcset = 'screenshots/' + shot + '-dark.png';
+      image.src = 'screenshots/' + shot + '-light.png';
+      [image.alt, caption.textContent] = shots[shot];
+    });
+  }
+  tabs.hidden = false;
+</script>
 </body>
 </html>
