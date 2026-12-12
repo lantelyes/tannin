@@ -3,7 +3,7 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
-## 0.12.0 (not released yet)
+## 0.12.0 (December 12, 2026)
 
 - **Design overhaul.** Tannin has a new icon and a redesigned Mac app. Browse your most-played games on Home, search your Library, and find Steam Play, Wine and downloads in Manage.
 - Game profiles apply automatically. Change individual settings and see which ones come from the profile. Reset one change or all your changes for that game.
