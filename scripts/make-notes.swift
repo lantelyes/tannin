@@ -103,12 +103,21 @@ func body(of release: Release, heading tag: String) -> String {
 }
 
 func whatsNewPage(_ releases: [Release]) -> String {
-    let sections = releases.map { release in
+    let arrow = #"<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg>"#
+    let versions = releases.map { release in
         """
-          <section class="rel">
-            <div>
-              <h2>\(release.version)</h2>
-              <div class="date">\(html(release.date ?? "Not released yet"))</div>
+              <a href="#release-\(release.version)"><strong>\(release.version)</strong><span>\(html(release.date ?? ""))</span></a>
+        """
+    }.joined(separator: "\n")
+    let sections = releases.enumerated().map { index, release in
+        let version = release.version
+        let latest = index == 0 ? "<span>Latest</span>" : ""
+        return """
+          <section class="release" aria-labelledby="v\(version)" id="release-\(version)">
+            <div class="version">
+              <h2 id="v\(version)"><a href="#release-\(version)">\(version)</a>\(latest)</h2>
+              <span class="date">\(html(release.date ?? ""))</span>
+              <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v\(version)" aria-label="Tannin \(version) release on GitHub">View on GitHub \(arrow)</a>
             </div>
             <div class="changes">
         \(body(of: release, heading: "h3"))
@@ -120,34 +129,66 @@ func whatsNewPage(_ releases: [Release]) -> String {
     <!doctype html>
     <html lang="en">
     <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>What’s new in Tannin</title>
-    <meta name="description" content="Every release of Tannin, newest first.">
-    <link rel="icon" href="icon.png">
-    <link rel="stylesheet" href="site.css">
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="color-scheme" content="light dark">
+      <title>What’s new in Tannin</title>
+      <meta name="description" content="Release notes for every version of Tannin for Mac.">
+      <link rel="icon" href="icon.png">
+      <link rel="stylesheet" href="vista.css">
     </head>
-    <body>
+    <body class="news">
     <!-- Written by scripts/make-notes.swift from CHANGELOG.md. Change the notes there, not here. -->
 
-    <header class="wrap nav">
-      <a class="name" href="./">Tannin</a>
-      <nav class="links" aria-label="Site">
-        <a href="whats-new.html" aria-current="page">What’s new</a>
-        <a href="https://github.com/lantelyes/tannin">GitHub</a>
+    <header class="hero" id="top">
+      <nav class="wrap" aria-label="Primary">
+        <a class="brand" href="index.html"><img src="icon.png" alt="">Tannin</a>
+        <div class="links">
+          <a href="index.html#install">How to install</a>
+          <a href="#top" aria-current="page">What’s new</a>
+          <a href="https://github.com/lantelyes/tannin">GitHub \(arrow)</a>
+        </div>
       </nav>
-    </header>
-
-    <main class="news">
       <h1>What’s new</h1>
-      <p class="lead">Every release of Tannin, newest first.</p>
+      <details class="jump">
+        <summary>Jump to version
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </summary>
+        <div class="options">
+    \(versions)
+        </div>
+      </details>
+    </header>
+    <main>
     \(sections)
+      <a href="#top" class="top">Back to top ↑</a>
     </main>
-
-    <footer class="wrap foot">
-      Tannin is free software, licensed under GPL-3.0. <a href="https://github.com/lantelyes/tannin">Source on GitHub</a>. Not affiliated with Valve, Apple, or CodeWeavers.
+    <footer class="wrap">
+      <div class="foot">
+        <a class="brand" href="index.html"><img src="icon.png" alt="">Tannin</a>
+        <div class="links">
+          <a href="https://github.com/lantelyes/tannin">Source code</a>
+          <a href="https://github.com/lantelyes/tannin/issues">Report an issue</a>
+          <a href="https://github.com/lantelyes/tannin/blob/main/LICENSE">GPL-3.0</a>
+        </div>
+      </div>
+      <p class="legal">Tannin is independent of Valve, Apple and CodeWeavers. Steam is a trademark of Valve Corporation. Game artwork belongs to its publishers.</p>
     </footer>
-
+    <script>
+      const picker = document.querySelector('.jump');
+      document.addEventListener('click', event => {
+        if (!picker.contains(event.target) || event.target.closest('.options a')) picker.open = false;
+      });
+      picker.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          picker.open = false;
+          picker.querySelector('summary').focus();
+        }
+      });
+      picker.addEventListener('focusout', event => {
+        if (event.relatedTarget && !picker.contains(event.relatedTarget)) picker.open = false;
+      });
+    </script>
     </body>
     </html>
 
@@ -157,6 +198,30 @@ func whatsNewPage(_ releases: [Release]) -> String {
 /// The notes as the update window shows them: small, no navigation, in the Mac's own typeface and colours,
 /// with nothing loaded from anywhere else. The newest version comes first, then the ones before it.
 func notesPage(_ releases: [Release]) -> String {
+let version = releases.first?.version ?? ""
+    // Keep previously published Sparkle pages byte-for-byte reproducible from the same changelog.
+    let useDusk = version.compare("0.11.0", options: .numeric) == .orderedDescending
+    let styles = useDusk ? """
+    :root { color-scheme: light dark; --accent: #b31c41; }
+    @media (prefers-color-scheme: dark) { :root { --accent: #ff958e; } }
+    body { margin: 0; padding: 11px 14px; font: 12.5px/16.5px -apple-system, BlinkMacSystemFont, sans-serif; color: CanvasText; }
+    h2 { margin: 17px 0 7px; padding-top: 14px; border-top: 1px solid #8884; font-size: 15px; line-height: 1.28; }
+    h2:first-child { margin-top: 0; border: 0; padding-top: 0; }
+    h3 { margin: 10px 0 3px; font-size: 13px; }
+    ul { margin: 0 0 8px; padding-left: 17px; }
+    li { margin: 4px 0; padding-left: 2px; }
+    li::marker, a { color: var(--accent); }
+    strong { font-weight: 620; }
+    p { margin: 6px 0; }
+    """ : """
+    :root { color-scheme: light dark; }
+    body { margin: 0; padding: 10px 14px; font: 12px/17px -apple-system, BlinkMacSystemFont, sans-serif; color: CanvasText; }
+    h2 { margin: 0 0 4px; font-size: 13px; line-height: 17px; font-weight: 700; }
+    h3 { margin: 0 0 2px; font-size: 12px; font-weight: 600; }
+    ul { margin: 0 0 10px; padding-left: 18px; }
+    p { margin: 0 0 10px; }
+    a { color: LinkText; }
+    """
     let sections = releases.map { "<h2>New in \($0.version)</h2>\n\(body(of: $0, heading: "h3"))" }.joined(separator: "\n")
     return """
     <!doctype html>
@@ -166,13 +231,7 @@ func notesPage(_ releases: [Release]) -> String {
     <meta name="color-scheme" content="light dark">
     <title>What’s new in Tannin \(releases.first?.version ?? "")</title>
     <style>
-    :root { color-scheme: light dark; }
-    body { margin: 0; padding: 10px 14px; font: 12px/17px -apple-system, BlinkMacSystemFont, sans-serif; color: CanvasText; }
-    h2 { margin: 0 0 4px; font-size: 13px; line-height: 17px; font-weight: 700; }
-    h3 { margin: 0 0 2px; font-size: 12px; font-weight: 600; }
-    ul { margin: 0 0 10px; padding-left: 18px; }
-    p { margin: 0 0 10px; }
-    a { color: LinkText; }
+    \(styles)
     </style>
     </head>
     <body>

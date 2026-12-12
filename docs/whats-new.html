@@ -1,31 +1,54 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>What’s new in Tannin</title>
-<meta name="description" content="Every release of Tannin, newest first.">
-<link rel="icon" href="icon.png">
-<link rel="stylesheet" href="site.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>What’s new in Tannin</title>
+  <meta name="description" content="Release notes for every version of Tannin for Mac.">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="vista.css">
 </head>
-<body>
+<body class="news">
 <!-- Written by scripts/make-notes.swift from CHANGELOG.md. Change the notes there, not here. -->
 
-<header class="wrap nav">
-  <a class="name" href="./">Tannin</a>
-  <nav class="links" aria-label="Site">
-    <a href="whats-new.html" aria-current="page">What’s new</a>
-    <a href="https://github.com/lantelyes/tannin">GitHub</a>
+<header class="hero" id="top">
+  <nav class="wrap" aria-label="Primary">
+    <a class="brand" href="index.html"><img src="icon.png" alt="">Tannin</a>
+    <div class="links">
+      <a href="index.html#install">How to install</a>
+      <a href="#top" aria-current="page">What’s new</a>
+      <a href="https://github.com/lantelyes/tannin">GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
+    </div>
   </nav>
-</header>
-
-<main class="news">
   <h1>What’s new</h1>
-  <p class="lead">Every release of Tannin, newest first.</p>
-  <section class="rel">
-    <div>
-      <h2>0.11.0</h2>
-      <div class="date">December 12, 2026</div>
+  <details class="jump">
+    <summary>Jump to version
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </summary>
+    <div class="options">
+      <a href="#release-0.11.0"><strong>0.11.0</strong><span>December 12, 2026</span></a>
+      <a href="#release-0.10.0"><strong>0.10.0</strong><span>December 11, 2026</span></a>
+      <a href="#release-0.9.1"><strong>0.9.1</strong><span>December 8, 2026</span></a>
+      <a href="#release-0.9.0"><strong>0.9.0</strong><span>December 6, 2026</span></a>
+      <a href="#release-0.8.0"><strong>0.8.0</strong><span>December 5, 2026</span></a>
+      <a href="#release-0.7.0"><strong>0.7.0</strong><span>November 19, 2026</span></a>
+      <a href="#release-0.6.0"><strong>0.6.0</strong><span>November 18, 2026</span></a>
+      <a href="#release-0.5.0"><strong>0.5.0</strong><span>November 18, 2026</span></a>
+      <a href="#release-0.4.0"><strong>0.4.0</strong><span>November 18, 2026</span></a>
+      <a href="#release-0.3.0"><strong>0.3.0</strong><span>November 18, 2026</span></a>
+      <a href="#release-0.2.1"><strong>0.2.1</strong><span>November 18, 2026</span></a>
+      <a href="#release-0.2.0"><strong>0.2.0</strong><span>November 18, 2026</span></a>
+      <a href="#release-0.1.0"><strong>0.1.0</strong><span>November 18, 2026</span></a>
+    </div>
+  </details>
+</header>
+<main>
+  <section class="release" aria-labelledby="v0.11.0" id="release-0.11.0">
+    <div class="version">
+      <h2 id="v0.11.0"><a href="#release-0.11.0">0.11.0</a><span>Latest</span></h2>
+      <span class="date">December 12, 2026</span>
+      <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v0.11.0" aria-label="Tannin 0.11.0 release on GitHub">View on GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     </div>
     <div class="changes">
 <ul>
@@ -37,10 +60,11 @@
 </ul>
     </div>
   </section>
-  <section class="rel">
-    <div>
-      <h2>0.10.0</h2>
-      <div class="date">December 11, 2026</div>
+  <section class="release" aria-labelledby="v0.10.0" id="release-0.10.0">
+    <div class="version">
+      <h2 id="v0.10.0"><a href="#release-0.10.0">0.10.0</a></h2>
+      <span class="date">December 11, 2026</span>
+      <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v0.10.0" aria-label="Tannin 0.10.0 release on GitHub">View on GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     </div>
     <div class="changes">
 <ul>
@@ -51,10 +75,11 @@
 </ul>
     </div>
   </section>
-  <section class="rel">
-    <div>
-      <h2>0.9.1</h2>
-      <div class="date">December 8, 2026</div>
+  <section class="release" aria-labelledby="v0.9.1" id="release-0.9.1">
+    <div class="version">
+      <h2 id="v0.9.1"><a href="#release-0.9.1">0.9.1</a></h2>
+      <span class="date">December 8, 2026</span>
+      <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v0.9.1" aria-label="Tannin 0.9.1 release on GitHub">View on GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     </div>
     <div class="changes">
 <ul>
@@ -63,10 +88,11 @@
 </ul>
     </div>
   </section>
-  <section class="rel">
-    <div>
-      <h2>0.9.0</h2>
-      <div class="date">December 6, 2026</div>
+  <section class="release" aria-labelledby="v0.9.0" id="release-0.9.0">
+    <div class="version">
+      <h2 id="v0.9.0"><a href="#release-0.9.0">0.9.0</a></h2>
+      <span class="date">December 6, 2026</span>
+      <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v0.9.0" aria-label="Tannin 0.9.0 release on GitHub">View on GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     </div>
     <div class="changes">
 <ul>
@@ -77,10 +103,11 @@
 </ul>
     </div>
   </section>
-  <section class="rel">
-    <div>
-      <h2>0.8.0</h2>
-      <div class="date">December 5, 2026</div>
+  <section class="release" aria-labelledby="v0.8.0" id="release-0.8.0">
+    <div class="version">
+      <h2 id="v0.8.0"><a href="#release-0.8.0">0.8.0</a></h2>
+      <span class="date">December 5, 2026</span>
+      <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v0.8.0" aria-label="Tannin 0.8.0 release on GitHub">View on GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     </div>
     <div class="changes">
 <ul>
@@ -93,10 +120,11 @@
 </ul>
     </div>
   </section>
-  <section class="rel">
-    <div>
-      <h2>0.7.0</h2>
-      <div class="date">November 19, 2026</div>
+  <section class="release" aria-labelledby="v0.7.0" id="release-0.7.0">
+    <div class="version">
+      <h2 id="v0.7.0"><a href="#release-0.7.0">0.7.0</a></h2>
+      <span class="date">November 19, 2026</span>
+      <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v0.7.0" aria-label="Tannin 0.7.0 release on GitHub">View on GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     </div>
     <div class="changes">
 <ul>
@@ -111,10 +139,11 @@
 </ul>
     </div>
   </section>
-  <section class="rel">
-    <div>
-      <h2>0.6.0</h2>
-      <div class="date">November 18, 2026</div>
+  <section class="release" aria-labelledby="v0.6.0" id="release-0.6.0">
+    <div class="version">
+      <h2 id="v0.6.0"><a href="#release-0.6.0">0.6.0</a></h2>
+      <span class="date">November 18, 2026</span>
+      <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v0.6.0" aria-label="Tannin 0.6.0 release on GitHub">View on GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     </div>
     <div class="changes">
 <ul>
@@ -131,10 +160,11 @@
 </ul>
     </div>
   </section>
-  <section class="rel">
-    <div>
-      <h2>0.5.0</h2>
-      <div class="date">November 18, 2026</div>
+  <section class="release" aria-labelledby="v0.5.0" id="release-0.5.0">
+    <div class="version">
+      <h2 id="v0.5.0"><a href="#release-0.5.0">0.5.0</a></h2>
+      <span class="date">November 18, 2026</span>
+      <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v0.5.0" aria-label="Tannin 0.5.0 release on GitHub">View on GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     </div>
     <div class="changes">
 <ul>
@@ -144,10 +174,11 @@
 </ul>
     </div>
   </section>
-  <section class="rel">
-    <div>
-      <h2>0.4.0</h2>
-      <div class="date">November 18, 2026</div>
+  <section class="release" aria-labelledby="v0.4.0" id="release-0.4.0">
+    <div class="version">
+      <h2 id="v0.4.0"><a href="#release-0.4.0">0.4.0</a></h2>
+      <span class="date">November 18, 2026</span>
+      <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v0.4.0" aria-label="Tannin 0.4.0 release on GitHub">View on GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     </div>
     <div class="changes">
 <ul>
@@ -158,10 +189,11 @@
 </ul>
     </div>
   </section>
-  <section class="rel">
-    <div>
-      <h2>0.3.0</h2>
-      <div class="date">November 18, 2026</div>
+  <section class="release" aria-labelledby="v0.3.0" id="release-0.3.0">
+    <div class="version">
+      <h2 id="v0.3.0"><a href="#release-0.3.0">0.3.0</a></h2>
+      <span class="date">November 18, 2026</span>
+      <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v0.3.0" aria-label="Tannin 0.3.0 release on GitHub">View on GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     </div>
     <div class="changes">
 <ul>
@@ -173,10 +205,11 @@
 </ul>
     </div>
   </section>
-  <section class="rel">
-    <div>
-      <h2>0.2.1</h2>
-      <div class="date">November 18, 2026</div>
+  <section class="release" aria-labelledby="v0.2.1" id="release-0.2.1">
+    <div class="version">
+      <h2 id="v0.2.1"><a href="#release-0.2.1">0.2.1</a></h2>
+      <span class="date">November 18, 2026</span>
+      <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v0.2.1" aria-label="Tannin 0.2.1 release on GitHub">View on GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     </div>
     <div class="changes">
 <ul>
@@ -184,10 +217,11 @@
 </ul>
     </div>
   </section>
-  <section class="rel">
-    <div>
-      <h2>0.2.0</h2>
-      <div class="date">November 18, 2026</div>
+  <section class="release" aria-labelledby="v0.2.0" id="release-0.2.0">
+    <div class="version">
+      <h2 id="v0.2.0"><a href="#release-0.2.0">0.2.0</a></h2>
+      <span class="date">November 18, 2026</span>
+      <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v0.2.0" aria-label="Tannin 0.2.0 release on GitHub">View on GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     </div>
     <div class="changes">
 <ul>
@@ -198,10 +232,11 @@
 </ul>
     </div>
   </section>
-  <section class="rel">
-    <div>
-      <h2>0.1.0</h2>
-      <div class="date">November 18, 2026</div>
+  <section class="release" aria-labelledby="v0.1.0" id="release-0.1.0">
+    <div class="version">
+      <h2 id="v0.1.0"><a href="#release-0.1.0">0.1.0</a></h2>
+      <span class="date">November 18, 2026</span>
+      <a class="versionlink" href="https://github.com/lantelyes/tannin/releases/tag/v0.1.0" aria-label="Tannin 0.1.0 release on GitHub">View on GitHub <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 13 13 3M4 3h9v9"/></svg></a>
     </div>
     <div class="changes">
 <ul>
@@ -209,11 +244,33 @@
 </ul>
     </div>
   </section>
+  <a href="#top" class="top">Back to top ↑</a>
 </main>
-
-<footer class="wrap foot">
-  Tannin is free software, licensed under GPL-3.0. <a href="https://github.com/lantelyes/tannin">Source on GitHub</a>. Not affiliated with Valve, Apple, or CodeWeavers.
+<footer class="wrap">
+  <div class="foot">
+    <a class="brand" href="index.html"><img src="icon.png" alt="">Tannin</a>
+    <div class="links">
+      <a href="https://github.com/lantelyes/tannin">Source code</a>
+      <a href="https://github.com/lantelyes/tannin/issues">Report an issue</a>
+      <a href="https://github.com/lantelyes/tannin/blob/main/LICENSE">GPL-3.0</a>
+    </div>
+  </div>
+  <p class="legal">Tannin is independent of Valve, Apple and CodeWeavers. Steam is a trademark of Valve Corporation. Game artwork belongs to its publishers.</p>
 </footer>
-
+<script>
+  const picker = document.querySelector('.jump');
+  document.addEventListener('click', event => {
+    if (!picker.contains(event.target) || event.target.closest('.options a')) picker.open = false;
+  });
+  picker.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      picker.open = false;
+      picker.querySelector('summary').focus();
+    }
+  });
+  picker.addEventListener('focusout', event => {
+    if (event.relatedTarget && !picker.contains(event.relatedTarget)) picker.open = false;
+  });
+</script>
 </body>
 </html>
