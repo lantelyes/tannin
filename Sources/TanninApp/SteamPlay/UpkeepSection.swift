@@ -155,6 +155,13 @@ struct UpkeepSection: View {
     }
 
     private func detail(_ item: Upkeep.Item) -> String {
+        if let first = model.upkeep.first, first != item {
+            switch first {
+            case .steamPlay: return "Update Steam Play first."
+            case .graphicsLayers: return "Add the graphics renderers first."
+            case .gameProfiles: return "Register game profiles first."
+            }
+        }
         let running = model.status?.steamRunning == true
         switch item {
         case .steamPlay:

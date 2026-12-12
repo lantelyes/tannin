@@ -8,6 +8,9 @@
   --hero: #33162b;
   --cold: #582b39;
   --art: url(art/vista-light.svg);
+  --disc: #fffab8;
+  --radius: clamp(35px,3.375vw,63px);
+  --birds: #5e283b;
   --land: #281933;
   --artH: clamp(718px,60vw,926px);
   --win: clamp(660px,57vw,850px);
@@ -27,6 +30,9 @@
     --hero: #fffafa;
     --cold: #ffe8e1;
     --art: url(art/vista-dark.svg);
+    --disc: #ffe5b4;
+    --radius: clamp(28px,2.625vw,49px);
+    --birds: #ffcca9;
     --land: #1b1126;
     --shadow: 0 20px 76px -10px #000a,0 4px 10px #11081755;
     --sky-overlay: linear-gradient(#180d2600 30%, #170a213d 59%, #170a2100 80%);
@@ -59,15 +65,23 @@ button { cursor: pointer; font: inherit; }
 p { color: var(--sub); text-wrap: pretty; }
 strong { font-weight: 625; color: var(--ink); }
 .wrap { width: min(1040px,89%); margin: auto; }
-.hero { position: relative; isolation: isolate; text-align: center; color: var(--hero); }
+.hero {
+  position: relative;
+  isolation: isolate;
+  text-align: center;
+  color: var(--hero);
+  --scene-width: max(100%,min(1100px,60% + 610px));
+}
 .hero:before, .hero:after {
   content: "";
   position: absolute;
   z-index: -1;
   inset: 0 0 auto;
+}
+.hero:before {
   height: var(--artH);
-  background-image: var(--sky-overlay, none), var(--art);
-  background-size: 100% 100%;
+  background-image: var(--sky-overlay, none), var(--sky-disc, none), var(--art);
+  background-size: 100% 100%, 100% 100%, var(--scene-width) 100%;
   background-position: center top;
   background-repeat: no-repeat;
 }
@@ -75,6 +89,28 @@ strong { font-weight: 625; color: var(--ink); }
   top: calc(var(--artH) - 1px);
   height: calc(var(--win)*.25);
   background: linear-gradient(var(--land),var(--bg));
+}
+
+/* Keep the sun, moon and birds independent of the landscape's crop. The disc
+   follows the glow at (298,357) in the 1600 × 840 illustration until the edge
+   inset takes over. Leave the narrow phone layout clear around the title. */
+@media (min-width: 620px) {
+  .hero {
+    --sky-disc: radial-gradient(circle at max(9%,50% - var(--scene-width) * .31375) 42.5%,
+      var(--disc) calc(var(--radius) - .5px), transparent calc(var(--radius) + .5px));
+  }
+  .hero nav::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    top: calc(var(--artH) * .36);
+    right: max(10%,50% - var(--scene-width) * .276);
+    width: clamp(67px,7vw,130px);
+    aspect-ratio: 114/57;
+    transform: translate(50%,-50%);
+    background: var(--birds);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 114 57'%3E%3Cpath d='M0 27q7.7 1 11 6q6.6-7 14.3-6q-8.8 2-14.3 9ZM31 5q9.1 1 13 6q7.8-7 16.9-6q-10.4 2-16.9 9ZM67 18q5.6 1 8 6q4.8-7 10.4-6q-6.4 2-10.4 9ZM95 1q5.6 1 8 6q4.8-7 10.4-6q-6.4 2-10.4 9ZM52 47q4.2 1 6 6q3.6-7 7.8-6q-4.8 2-7.8 9Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
 }
 
 nav, .brand, .links, .links a, .get, .foot, .row, .eyebrow { display: flex; align-items: center; }
@@ -237,13 +273,8 @@ summary:hover { color: var(--link); }
 .foot .links a { color: var(--ink); font-weight: 550; }
 footer .legal { font-size: 13px; margin-bottom: 36px; }
 
-@media (min-width: 1550px) {
-  .hero:after { height: 345px; }
-}
-
 @media (max-width: 1000px) {
-  :root { --win: min(80vw,690px); --artH: 700px; }
-  .hero:before { background-size: 1100px 100%; }
+  :root { --win: min(90vw,40vw + 344px,660px); --artH: 700px; }
   .links { gap: 24px; }
   .hero:after { height: 165px; }
 
@@ -256,8 +287,7 @@ footer .legal { font-size: 13px; margin-bottom: 36px; }
 }
 
 @media (max-width: 760px) {
-  :root { --artH: 636px; --win: 90vw; }
-  .hero:before { background-size: 1050px 100%; background-position: center top; }
+  :root { --artH: 636px; }
   .hero:after { height: 90px; }
   nav { height: 67px; }
   a.brand { font-size: 21px; gap: 7px; }
@@ -289,7 +319,6 @@ footer .legal { font-size: 13px; margin-bottom: 36px; }
 
 @media (max-width: 540px) {
   :root { --artH: 547px; }
-  .hero:before { background-size: 840px 100%; background-position: 52% top; }
   nav .links { gap: 18px; }
 
   h1 { font-size: clamp(32px,10.3vw,53px); margin: 30px auto 16px; }
@@ -328,8 +357,15 @@ footer .legal { font-size: 13px; margin-bottom: 36px; }
 
   .news { --backdrop: url(art/releases-dark.svg); }
 }
-.news .hero { min-height: var(--sky); background: var(--backdrop) center bottom/cover no-repeat; }
-.news .hero::before, .news .hero::after { display: none; }
+.news .hero {
+  --art: var(--backdrop);
+  --artH: var(--sky);
+  --scene-width: max(100%,var(--sky) * 1600 / 430);
+  --sky-overlay: none;
+  min-height: var(--sky);
+}
+.news .hero::before { height: 100%; }
+.news .hero::after { display: none; }
 .news h1 { font-size: clamp(54px,5.2vw,91px); margin: clamp(22px,2.6vw,46px) auto 22px; line-height: 1.07; }
 .news nav a[aria-current] {
   font-weight: 670;
@@ -418,14 +454,9 @@ footer .legal { font-size: 13px; margin-bottom: 36px; }
 .top { font-weight: 550; display: block; width: fit-content; margin: 31px auto 0; }
 .news .foot { border-top: 1px solid var(--line); }
 
-@media (min-width: 1880px) {
-  .news .hero { background-size: 100% 100%; }
-}
-
 @media (max-width: 940px) {
 
   .release { grid-template-columns: 185px 1fr; gap: 26px; }
-  .news .hero { background-size: auto 100%; }
 }
 
 @media (max-width: 750px) {

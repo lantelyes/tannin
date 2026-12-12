@@ -3,6 +3,13 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
+## 0.12.1 (not released yet)
+
+- Home keeps game titles readable in short windows and shows the full outline around the selected cover. Games with unsaved changes now have one button to review them.
+- Library gives long game titles more room. Game Settings and profile updates show sharper, uncropped cover art.
+- Setup details and recovery messages fit better in smaller windows. Manage aligns its panels and gives diagnostic messages more room.
+- Fixed stretched and clipped artwork on the Tannin website and What’s New page.
+
 ## 0.12.0 (December 12, 2026)
 
 - **Design overhaul.** Tannin has a new icon and a redesigned Mac app. Browse your most-played games on Home, search your Library, and find Steam Play, Wine and downloads in Manage.

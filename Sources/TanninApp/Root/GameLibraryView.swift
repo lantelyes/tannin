@@ -60,7 +60,10 @@ struct GameLibraryView: View {
                             VStack(alignment: .leading, spacing: 9) {
                                 GameCoverButton(game: game).aspectRatio(2 / 3, contentMode: .fit)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(game.name).fontWeight(.semibold).lineLimit(1)
+                                    Text(game.name).fontWeight(.semibold)
+                                        .lineLimit(2, reservesSpace: true)
+                                        .truncationMode(.middle)
+                                        .help(game.name)
                                     Text(caption(game)).foregroundStyle(.secondary).font(.callout).lineLimit(1)
                                 }
                             }

@@ -53,14 +53,19 @@ struct ShowcaseHome: View {
             .padding(.horizontal, pad)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
-                    LazyHStack(spacing: gap) {
+                    // Include the selection stroke in the scroll target, so revealing
+                    // a game at either edge never clips the outside of the ring.
+                    let inset: CGFloat = 6
+                    LazyHStack(spacing: gap - 2 * inset) {
                         ForEach(shelf) { item in
                             GameCoverButton(game: item, selected: item.id == game.id)
                                 .frame(width: tileWidth, height: tileWidth * 1.5)
+                                .padding(.leading, item.id == shelf.first?.id ? pad : inset)
+                                .padding(.trailing, item.id == shelf.last?.id ? pad : inset)
                                 .id(item.id)
                         }
                     }
-                    .padding(.horizontal, pad).padding(.vertical, 7)
+                    .padding(.vertical, 7)
                 }
                 .scrollIndicators(.hidden)
                 .frame(height: tileWidth * 1.5 + 14)

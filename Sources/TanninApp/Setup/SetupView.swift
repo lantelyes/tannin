@@ -13,12 +13,17 @@ struct SetupView: View {
     var body: some View {
         @Bindable var model = model
         let phase = model.setupPhase
+        let showingConsentDetails = isShowingDetails && phase == .readyForSteamPlay
 
         VStack(spacing: 0) {
             GeometryReader { bounds in
                 ScrollView {
                     VStack(spacing: 0) {
-                        header(phase)
+                        if showingConsentDetails {
+                            consentHeading
+                        } else {
+                            header(phase)
+                        }
                         if model.showGameWaitNotice {
                             HStack {
                                 ProgressView().controlSize(.small)
@@ -30,11 +35,11 @@ struct SetupView: View {
                         }
                         if isShowingDetails {
                             SetupDetails(phase: phase)
-                                .frame(width: 568)
-                                .padding(.top, 20)
+                                .frame(width: showingConsentDetails ? 530 : 568)
+                                .padding(.top, showingConsentDetails ? 10 : 20)
                         }
                     }
-                    .padding(.vertical, 20)
+                    .padding(.vertical, showingConsentDetails ? 10 : 20)
                     .frame(maxWidth: .infinity, minHeight: bounds.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -71,6 +76,26 @@ struct SetupView: View {
         case .before, .done, .checking, .steamMissing: true
         default: false
         }
+    }
+
+    /// Keep the full consent text and all five detail rows on screen together.
+    private var consentHeading: some View {
+        HStack(spacing: 10) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 42, height: 42)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title(.readyForSteamPlay))
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text(lead(.readyForSteamPlay))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 530, alignment: .leading)
+        .padding(.bottom, 8)
     }
 
     private func header(_ phase: SetupPhase) -> some View {

@@ -9,8 +9,7 @@ struct GameSheetHeader: View {
 
     var body: some View {
         HStack(spacing: 13) {
-            GameThumbnail(url: game.art.thumbnail, size: CGSize(width: 50, height: 50))
-                .clipShape(.rect(cornerRadius: 11))
+            GameThumbnail(art: game.art)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.title2.bold()).lineLimit(2).accessibilityAddTraits(.isHeader)
                 Text(subtitle).foregroundStyle(.secondary).lineLimit(2)

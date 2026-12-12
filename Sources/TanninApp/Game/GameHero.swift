@@ -15,15 +15,24 @@ struct GameHero: View {
         GeometryReader { geo in
             let width = geo.size.width
             let height = geo.size.height
+            // Steam logos can contain substantial transparent padding. A short
+            // banner leaves too little room for a legible mark under the toolbar.
+            let compact = height < 310
+            // Without artwork there is no subject to leave room for on the right.
+            let plainTitle = loadedArt == game.art ? hero == nil && logo == nil
+                : game.art.banner == nil && game.art.logo == nil
             ZStack(alignment: .bottomLeading) {
-                artwork
+                artwork(compact: compact)
                 VStack(alignment: .leading, spacing: height < 310 ? 12 : 20) {
-                    title.frame(maxWidth: width * 0.43, maxHeight: max(51, height - 207), alignment: .leading)
+                    title(compact: compact)
+                        .frame(maxWidth: plainTitle ? .infinity : width * (compact ? 0.63 : 0.43),
+                               maxHeight: max(51, height - (plainTitle || compact ? 188 : 207)),
+                               alignment: .leading)
                     VStack(alignment: .leading, spacing: 13) {
                         GameHeroDetails(game: game)
                         HStack(spacing: 11) {
                             GameMainButton(game: game)
-                            if game.isInstalled {
+                            if game.isInstalled, model.action(for: game) != .saveAndPlay {
                                 Button {
                                     model.gamePanel = .settings(game.id)
                                 } label: {
@@ -64,18 +73,20 @@ struct GameHero: View {
         }
     }
 
-    @ViewBuilder private var title: some View {
-        if let logo, loadedArt == game.art {
+    @ViewBuilder private func title(compact: Bool) -> some View {
+        if !compact, let logo, loadedArt == game.art {
             Image(decorative: logo, scale: 1).resizable().scaledToFit()
                 .shadow(color: .black.opacity(0.48), radius: 6, y: 2)
                 .accessibilityElement().accessibilityLabel(game.name).accessibilityAddTraits(.isHeader)
         } else {
-            Text(game.name).font(.system(size: 44, weight: .bold)).foregroundStyle(.white)
+            Text(game.name).font(.system(size: compact ? 32 : 44, weight: .bold)).foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.55), radius: 4, y: 1)
                 .minimumScaleFactor(0.47).lineLimit(3).accessibilityAddTraits(.isHeader)
+                .help(game.name)
         }
     }
 
-    private var artwork: some View {
+    private func artwork(compact: Bool) -> some View {
         Rectangle()
             .fill(LinearGradient(colors: [Color(red: 0.23, green: 0.10, blue: 0.29),
                                           Color(red: 0.75, green: 0.16, blue: 0.27)],
@@ -87,7 +98,7 @@ struct GameHero: View {
             }
             .clipped()
             .overlay {
-                LinearGradient(stops: [.init(color: .black.opacity(reduceTransparency ? 0.8 : 0.34), location: 0),
+                LinearGradient(stops: [.init(color: .black.opacity(reduceTransparency ? 0.8 : compact ? 0.63 : 0.34), location: 0),
                                        .init(color: .black.opacity(0.06), location: 0.57),
                                        .init(color: .clear, location: 0.92)],
                                startPoint: .leading, endPoint: .trailing)

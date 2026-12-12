@@ -22,7 +22,8 @@ struct GameCoverButton: View {
                     } else {
                         VStack(spacing: 12) {
                             Image(systemName: "gamecontroller.fill").font(.largeTitle)
-                            Text(game.name).font(.headline).lineLimit(5).multilineTextAlignment(.center)
+                            Text(game.name).font(.headline).lineLimit(7)
+                                .minimumScaleFactor(0.8).multilineTextAlignment(.center)
                         }
                         .foregroundStyle(.white).padding(12)
                     }

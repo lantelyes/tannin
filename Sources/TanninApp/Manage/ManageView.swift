@@ -73,7 +73,9 @@ struct ManageView: View {
                         .scrollContentBackground(.hidden)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
-                .frame(maxWidth: 792)
+                // The grouped forms stop growing at 704 pt. Keep the other panels
+                // and their headings aligned with those rows and their 20 pt insets.
+                .frame(maxWidth: 744)
                 .padding(.leading, margin * 0.4)
                 .padding(.trailing, margin)
             }
@@ -122,11 +124,11 @@ struct ManageView: View {
 
     @ViewBuilder private var content: some View {
         switch selected {
-        case .steam: SteamPlayView().contentMargins(.horizontal, 20, for: .scrollContent)
+        case .steam: SteamPlayView().contentMargins(.horizontal, 0, for: .scrollContent)
         case .graphics: RenderersView()
-        case .activity: ActivityView().contentMargins(.horizontal, 20, for: .scrollContent)
+        case .activity: ActivityView().contentMargins(.horizontal, 0, for: .scrollContent)
         case .diagnostics: LogsView().padding(.horizontal, 20).padding(.bottom, 14)
-        case .general: GeneralForm().contentMargins(.horizontal, 20, for: .scrollContent)
+        case .general: GeneralForm().contentMargins(.horizontal, 0, for: .scrollContent)
         }
     }
 }

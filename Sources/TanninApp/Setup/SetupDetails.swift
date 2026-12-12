@@ -20,7 +20,7 @@ struct SetupDetails: View {
                         .lineLimit(1)
                 }
                 .padding(.horizontal, 12)
-                .frame(height: 33)
+                .frame(height: phase == .readyForSteamPlay ? 28 : 33)
                 .accessibilityElement(children: .combine)
             }
         }

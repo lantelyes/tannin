@@ -21,7 +21,7 @@ struct SetupWait: View {
                 Text(line)
                     .foregroundStyle(isFailed ? .primary : .secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: amount == nil ? nil : .infinity, alignment: .leading)
                 if let amount {
                     Text(amount)
                         .foregroundStyle(.secondary)

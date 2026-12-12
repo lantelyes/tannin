@@ -1,21 +1,25 @@
 import SwiftUI
 
-/// The row at the top of a page while setup has not been finished, with the way back into it.
+/// The same notice appears in a Form and in a plain ScrollView. Keep the label layout explicit.
 struct SetupNoticeSection: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Section {
-            LabeledContent {
-                Button("Continue Setup…") { openWindow(id: WindowID.setup) }
-                    .buttonStyle(.borderedProminent).tint(Color.duskControl)
-            } label: {
-                Label {
-                    Text("Setup isn’t finished")
+            HStack(spacing: 10) {
+                StatusSymbol.pending.image
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Setup isn’t finished").fontWeight(.medium)
                     Text("Tannin still needs to download a few things.")
-                } icon: {
-                    StatusSymbol.pending.image
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Continue Setup…") { openWindow(id: WindowID.setup) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.duskControl)
+                    .fixedSize()
             }
         }
     }

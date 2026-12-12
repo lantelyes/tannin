@@ -97,11 +97,11 @@ struct LogsView: View {
             TableColumn("Time") { line in
                 Text(line.time).monospacedDigit()
             }
-            .width(min: 60, ideal: 70, max: 90)
+            .width(min: 60, ideal: 66, max: 70)
             TableColumn("Source") { line in
                 Text(line.source)
             }
-            .width(min: 70, ideal: 95, max: 160)
+            .width(min: 70, ideal: 95, max: 100)
             TableColumn("Message") { line in
                 HStack(spacing: 5) {
                     if line.level == .warning { StatusSymbol.warning.image }

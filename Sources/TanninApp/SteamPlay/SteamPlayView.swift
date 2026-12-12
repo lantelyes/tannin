@@ -20,7 +20,7 @@ struct SteamPlayView: View {
                     if model.hasUpkeepToShow {
                         UpkeepSection()
                     }
-                    if model.problem != .setupIncomplete && !registrationAlreadyShown {
+                    if model.problem != .setupIncomplete && !issueAlreadyShownInUpkeep {
                         statusSection(status)
                     }
                     if status.steamInstalled {
@@ -114,11 +114,17 @@ struct SteamPlayView: View {
         .buttonStyle(.plain)
     }
 
-    private var registrationAlreadyShown: Bool {
-        if model.problem == nil, case .registrationFailed = model.steamPlayAdd {
+    /// The actionable maintenance notice replaces its generic warning. Keep unrelated issues visible.
+    private var issueAlreadyShownInUpkeep: Bool {
+        guard model.problem == nil else { return false }
+        if case .registrationFailed = model.steamPlayAdd {
             return model.upkeep.contains(.gameProfiles) && model.status?.steamPlay == .on
         }
-        return false
+        guard model.steamPlayAdd == .idle else { return false }
+        switch model.upkeepProgress {
+        case .failed, .permissionDenied: return true
+        default: return false
+        }
     }
 
     private func statusSection(_ status: TanninStatus) -> some View {
