@@ -3,7 +3,7 @@
 Every release, newest first. `scripts/release.sh` won't make a release that has no section here, and
 the same text becomes the notes shown in the update window.
 
-## 0.12.1 (not released yet)
+## 0.12.1 (December 12, 2026)
 
 - Home keeps game titles readable in short windows and shows the full outline around the selected cover. Games with unsaved changes now have one button to review them.
 - Library gives long game titles more room. Game Settings and profile updates show sharper, uncropped cover art.
