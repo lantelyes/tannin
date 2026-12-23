@@ -104,6 +104,46 @@ private struct Home {
         }
     }
 
+    @Test func wine1123MovesFromItsFirstBuildToTheCurrentOne() throws {
+        let home = Home()
+        defer { home.remove() }
+        let upkeep = Upkeep(paths: home.paths, gameIsRunning: { false })
+        try home.unpack("4.9.0")
+        try home.build(.wine1123)
+        #expect(EngineSpec.wine1123.isBehind(home.paths))
+        #expect(NtdllPatch(paths: home.paths, spec: .wine1123).pins == NtdllPatch.pins(version: "4.9.0"))
+        #expect(upkeep.steamPlayDownloadBytes() == Pins.engine1123.size)
+        #expect(upkeep.plan() == [.steamPlay])
+        try home.unpack("4.9.1")
+        #expect(!EngineSpec.wine1123.isBehind(home.paths))
+        #expect(upkeep.steamPlayDownloadBytes() == 0)
+    }
+
+    @Test func restagingTheReleaseBeforeThisOneKeepsItsHelpers() throws {
+        let home = Home()
+        defer { home.remove() }
+        let kit = NotProtonKit(paths: home.paths)
+        let payload = kit.payload(of: "1.3.0")
+        let fm = FileManager.default
+        let files = NotProtonKit.bridgeMap.map(\.source) + ["notproton.dylib", "overlay-shim.dylib", "iconmaker", "appinfo", "signatures/macos.arm64/1.json"]
+        for file in files + NotProtonKit.currentHelpers {
+            let url = payload.appending(path: file)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(file.utf8).write(to: url)
+        }
+        try kit.stage(version: "1.3.0")
+        for name in NotProtonKit.currentHelpers {
+            #expect(fm.fileExists(atPath: home.paths.notproton.appending(path: name).path))
+        }
+        #expect(kit.isBehind)
+        // A release from before the helpers existed stages without them.
+        for name in NotProtonKit.currentHelpers {
+            try fm.removeItem(at: payload.appending(path: name))
+            try fm.removeItem(at: home.paths.notproton.appending(path: name))
+        }
+        try kit.stage(version: "1.3.0")
+    }
+
     @Test func everyReleaseAnInstallCanBeOnHasItsPatch() {
         for spec in EngineSpec.all {
             for version in [spec.version] + spec.earlierVersions {

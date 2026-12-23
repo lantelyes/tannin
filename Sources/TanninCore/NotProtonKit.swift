@@ -132,8 +132,9 @@ public struct NotProtonKit: Sendable {
         try copy(payload.appending(path: "iconmaker"), target.appending(path: "iconmaker"), executable: true)
         try copy(payload.appending(path: "appinfo"), target.appending(path: "appinfo"), executable: true)
 
-        if version == Pins.notProtonVersion {
-            for name in Self.currentHelpers {
+        // Releases before 1.3.0 do not have these. The one Tannin installs has to.
+        for name in Self.currentHelpers {
+            if version == Pins.notProtonVersion || fm.fileExists(atPath: payload.appending(path: name).path) {
                 try copy(payload.appending(path: name), target.appending(path: name), executable: name == "ownlaunch")
             }
         }

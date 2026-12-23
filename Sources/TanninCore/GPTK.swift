@@ -33,8 +33,15 @@ public struct GPTK: Sendable {
 
     public init(paths: Paths = .live) { self.paths = paths }
 
-    /// Apple's own signing requirement for the framework. An ad-hoc or third-party signature fails it.
-    static let requirement = "anchor apple generic and identifier \"com.apple.D3DMetal\""
+    /// Apple's own signing requirement for a framework. An ad-hoc or third-party signature fails it.
+    static func requirement(_ identifier: String) -> String { "anchor apple generic and identifier \"\(identifier)\"" }
+
+    /// The frameworks in the toolkit's `external` folder and what Apple signs each as. CrossArchitecture came
+    /// with 4.0 beta 4, so a toolkit may be without it, but one that is there has to be Apple's.
+    static let frameworks: [(name: String, identifier: String, isRequired: Bool)] = [
+        ("D3DMetal.framework", "com.apple.D3DMetal", true),
+        ("CrossArchitecture.framework", "com.apple.CrossArchitecture", false),
+    ]
 
     public struct Imported: Sendable, Equatable {
         public let version: String
@@ -42,8 +49,18 @@ public struct GPTK: Sendable {
         public let lib: URL
     }
 
-    static func verifyApple(_ framework: URL) throws {
-        let result = try Shell.run("/usr/bin/codesign", ["-v", "-R=\(requirement)", framework.path])
+    /// Checks every framework in an `external` folder.
+    static func verifyFrameworks(in external: URL, check: (URL, String) throws -> Void = GPTK.verifyApple) throws {
+        for framework in frameworks {
+            let url = external.appending(path: framework.name)
+            // Looks at the entry itself, so a link that leads nowhere is refused and not passed over.
+            let isThere = (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil
+            if framework.isRequired || isThere { try check(url, framework.identifier) }
+        }
+    }
+
+    static func verifyApple(_ framework: URL, identifier: String) throws {
+        let result = try Shell.run("/usr/bin/codesign", ["-v", "-R=\(requirement(identifier))", framework.path])
         guard result.ok else {
             throw GPTKError.notApple(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
         }
@@ -127,7 +144,7 @@ public struct GPTK: Sendable {
         guard let lib else { throw GPTKError.notAToolkit(source.path) }
 
         let framework = lib.appending(path: "external/D3DMetal.framework")
-        try Self.verifyApple(framework)
+        try Self.verifyFrameworks(in: lib.appending(path: "external"))
         let version = Self.version(of: framework)
         guard !version.isEmpty, version != "unknown", !version.contains("/"),
               FileManager.default.fileExists(atPath: lib.appending(path: "external/libd3dshared.dylib").path),
@@ -160,7 +177,7 @@ public struct GPTK: Sendable {
         try Shell.check("/usr/bin/ditto", [lib.path, staging.appending(path: "lib").path])
         // Check the copy too: this is what will actually be loaded.
         let framework = staging.appending(path: "lib/external/D3DMetal.framework")
-        try Self.verifyApple(framework)
+        try Self.verifyFrameworks(in: staging.appending(path: "lib/external"))
         guard Self.version(of: framework) == version else { throw EngineStoreError.reviewChanged }
 
         if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
@@ -192,7 +209,7 @@ public struct D3DMetalLink: Sendable {
     public func link(_ toolkit: GPTK.Imported) throws {
         let fm = FileManager.default
         guard fm.fileExists(atPath: runner.appending(path: "lib/wine").path) else { throw GPTKError.runnerMissing }
-        try GPTK.verifyApple(toolkit.lib.appending(path: "external/D3DMetal.framework"))
+        try GPTK.verifyFrameworks(in: toolkit.lib.appending(path: "external"))
         if linkedVersion() != nil { try takeOut() }
 
         // The runner's 64-bit side holds DXMT while no D3DMetal is linked. The two cannot share a game, so
@@ -202,7 +219,7 @@ public struct D3DMetalLink: Sendable {
         if hasEngine { try layers.putWineOwn(into: runner, arch: "x86_64") }
 
         // Keep Wine's own files that are about to be replaced.
-        for arch in ["x86_64-windows", "x86_64-unix"] {
+        for arch in Self.architectures {
             let incoming = (try? fm.contentsOfDirectory(atPath: toolkit.lib.appending(path: "wine/\(arch)").path)) ?? []
             for name in incoming {
                 let existing = runner.appending(path: "lib/wine/\(arch)/\(name)")
@@ -213,8 +230,7 @@ public struct D3DMetalLink: Sendable {
             }
         }
 
-        // Apple's procedure: copy redist/lib over the Wine lib folder.
-        try Shell.check("/usr/bin/ditto", [toolkit.lib.path, runner.appending(path: "lib").path])
+        try copyIn(toolkit.lib)
 
         // MetalFX bridge under the names games look for (Apple's Read Me, "Prepare your environment").
         for (folder, ext) in [("x86_64-unix", "so"), ("x86_64-windows", "dll")] {
@@ -236,10 +252,25 @@ public struct D3DMetalLink: Sendable {
         try? fm.removeItem(at: appleGPTK)
         try fm.createSymbolicLink(atPath: appleGPTK.path, withDestinationPath: "../lib")
 
-        try GPTK.verifyApple(runner.appending(path: "lib/external/D3DMetal.framework"))
+        try GPTK.verifyFrameworks(in: runner.appending(path: "lib/external"))
         try toolkit.version.write(to: marker, atomically: true, encoding: .utf8)
         // Fresh layer files, so the add-on rebuilds its per-layer copies of the runner from the changed one.
         if hasEngine { try layers.prepare() }
+    }
+
+    /// The Wine folders of the toolkit that these engines, which run through Rosetta, can load.
+    private static let architectures = ["x86_64-windows", "x86_64-unix"]
+    /// What 4.0 beta 4 adds for an ARM build of Wine.
+    private static let armFolders = ["aarch64-windows", "aarch64-unix"]
+
+    /// Apple's procedure is to copy redist/lib over the Wine lib folder. This leaves out the ARM half: no engine
+    /// here can use it, and the launch script takes those folders for an ARM Wine that was set up halfway.
+    func copyIn(_ lib: URL) throws {
+        for folder in ["external"] + Self.architectures.map({ "wine/\($0)" }) {
+            let source = lib.appending(path: folder)
+            guard FileManager.default.fileExists(atPath: source.path) else { continue }
+            try Shell.check("/usr/bin/ditto", [source.path, runner.appending(path: "lib/\(folder)").path])
+        }
     }
 
     /// Takes D3DMetal out again. Games then run on DXMT.
@@ -254,11 +285,16 @@ public struct D3DMetalLink: Sendable {
     /// Removes D3DMetal's files and puts Wine's own back.
     private func takeOut() throws {
         let fm = FileManager.default
-        for name in ["D3DMetal.framework", "libd3dshared.dylib"] {
+        for name in GPTK.frameworks.map(\.name) + ["libd3dshared.dylib"] {
             try? fm.removeItem(at: runner.appending(path: "lib/external/\(name)"))
         }
+        // Tannin up to 0.12.1 copied these in as well.
+        let engine = Engine(paths: paths, spec: spec).wine
+        for name in Self.armFolders where !fm.fileExists(atPath: engine.appending(path: "lib/wine/\(name)").path) {
+            try? fm.removeItem(at: runner.appending(path: "lib/wine/\(name)"))
+        }
         try? fm.removeItem(at: runner.appending(path: "lib64/apple_gptk"))
-        for arch in ["x86_64-windows", "x86_64-unix"] {
+        for arch in Self.architectures {
             let folder = runner.appending(path: "lib/wine/\(arch)")
             // Remove what the toolkit added: anything pointing at libd3dshared, and its Windows DLLs.
             for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] {

@@ -32,7 +32,7 @@
 Use an Apple silicon Mac running macOS 26 or later. Put Steam for Mac in Applications and sign in once. Allow about 2 GB of free space before installing games.
 
 1. **Open Tannin.** Unzip the [download](https://github.com/lantelyes/tannin/releases), drag Tannin to Applications and open it. This build is signed locally and isn’t notarized. If macOS blocks it and you trust the download, choose **System Settings → Privacy & Security → Open Anyway**.
-2. **Enable Steam Play.** Click **Set Up Tannin** to download about 650 MB. Review the changes and choose **Enable & Restart Steam**. Tannin adds a file to Steam and re-signs the app. Steam quits and reopens.
+2. **Enable Steam Play.** Click **Set Up Tannin** to download about 660 MB. Review the changes and choose **Enable & Restart Steam**. Tannin adds a file to Steam and re-signs the app. Steam quits and reopens.
 3. **Pick a game.** Choose **Install in Steam** if needed. If you see **Set Up Game**, click it to set up the Wine version that game needs. Your other games keep their Wine versions. Press **Play** in Tannin or Steam.
 
 <details>
@@ -88,9 +88,12 @@ Tannin uses Wine to run Windows programs and Rosetta to translate Intel instruct
 | D3DMetal | Direct3D 11 and 12 for 64-bit games. Add it from Apple’s toolkit. |
 | DXMT | Direct3D 10 and 11 for 32-bit and 64-bit games. Included with Wine. |
 | DXVK | Direct3D 11 through Vulkan for 64-bit games. Included with Wine. |
+| KosmicKrisp | Direct3D 9 to 11, and games that use Vulkan themselves, for 64-bit games. Experimental. Optional download. |
 | WineD3D | Direct3D 9. Built into Wine. |
 
 For Direct3D games, **Automatic** uses D3DMetal for 64-bit titles when available and DXMT for other supported titles. Direct3D 9 uses WineD3D.
+
+[KosmicKrisp](https://docs.mesa3d.org/drivers/kosmickrisp.html) is Mesa’s Vulkan driver for Apple silicon. Tannin pairs it with DXVK 3, which needs Vulkan features that MoltenVK lacks. To try it, install it under **Manage → Wine & Graphics**, then choose it as a game’s renderer. All other games stay on MoltenVK, including Red Dead Redemption 2 with its game profile.
 
 The Red Dead Redemption 2 profile tells the game to use Vulkan on its next launch. If you choose a different renderer, Tannin stops adding the Vulkan launch option. Check the graphics API in the game as well. Tannin preserves your own Steam launch options.
 
@@ -175,11 +178,13 @@ GitHub runs tests on each pull request and push to `main`. The maintainer signs 
 
 | Component | Source | How Tannin gets it |
 |---|---|---|
-| Steam add-on and Steam bridge | [NotProton](https://github.com/NotProtonNot/NotProton) 1.3.0 | Downloaded, SHA-256 pinned |
-| Wine | [winecx-gptk](https://github.com/dappermint/winecx-gptk) 4.9.0 (Wine 11.23, CrossOver 26.3 sources) | Downloaded, SHA-256 pinned |
+| Steam add-on and Steam bridge | [NotProton](https://github.com/NotProtonNot/NotProton) 1.3.2 | Downloaded, SHA-256 pinned |
+| Wine | [winecx-gptk](https://github.com/dappermint/winecx-gptk) 4.9.1 (Wine 11.23, CrossOver 26.3 sources) | Downloaded, SHA-256 pinned |
 | Earlier Wine versions (optional) | winecx-gptk [4.8.11](https://github.com/frankea/winecx-gptk) (Wine 11.19) and [4.7.4](https://github.com/dappermint/winecx-gptk) (Wine 11.17) | Downloaded when you install one, SHA-256 pinned |
 | D3DMetal (optional) | Apple Game Porting Toolkit 4 | You download it from Apple. Tannin verifies Apple's signature and copies D3DMetal |
 | DXMT 0.80, DXVK 1.10.3 | [DXMT](https://github.com/3Shain/dxmt), [DXVK](https://github.com/doitsujin/dxvk) | Included in the Wine download |
+| KosmicKrisp 27.0.0-devel (optional) | [Mesa](https://docs.mesa3d.org/drivers/kosmickrisp.html), built for Intel by [windoof-wine](https://github.com/mkloubert/windoof-wine) | Downloaded when you install it, SHA-256 pinned |
+| DXVK 3.1.1 (optional) | [DXVK](https://github.com/doitsujin/dxvk) | Downloaded with KosmicKrisp, SHA-256 pinned |
 | Steam client files | Valve | Downloaded from Valve's servers, SHA-256 pinned |
 | The seven covers in the setup window | Valve's Steam servers | Downloaded when the setup window first opens (about 450 KB) and saved on your Mac. If Steam already has a cover, Tannin uses that copy |
 

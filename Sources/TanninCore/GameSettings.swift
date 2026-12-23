@@ -87,6 +87,9 @@ public struct GameSettings: Sendable, Equatable {
     static let variantKey = "NOTPROTON_RUNNER_VARIANT"
     static let layerMarkKey = "NOTPROTON_ENV_TANNIN_LAYER"
     static let dxmtConfigKey = "DXMT_CONFIG"
+    static let dxvkConfigKey = "DXVK_CONFIG"
+    /// DXVK 3 no longer reads DXVK_FRAME_RATE.
+    static let dxvkFrameRate = "dxvk.maxFrameRate"
     static let dxmtFrameRate = "d3d11.preferredMaxFrameRate"
     static let dxmtUpscaleFactor = "d3d11.metalSpatialUpscaleFactor"
 
@@ -94,7 +97,7 @@ public struct GameSettings: Sendable, Equatable {
     static let ownedKeys = [
         "CX_ACTIVE_GRAPHICS_BACKEND", "D3DM_SUPPORT_DXR", "D3DM_ENABLE_METALFX", "D3DM_MAX_FPS", "MTL_HUD_ENABLED", "D3DM_MTL4",
         layerMarkKey, "DXMT_METALFX_SPATIAL_SWAPCHAIN", "DXVK_ASYNC", "DXVK_FRAME_RATE",
-    ] + EngineSpec.all.map(\.dxvkPlugin)
+    ] + EngineSpec.all.flatMap { [$0.dxvkPlugin, $0.kosmicKrispPlugin] }
 
     private static func split(_ word: String) -> (key: String, value: String)? {
         let parts = word.split(separator: "=", maxSplits: 1).map(String.init)
@@ -176,7 +179,8 @@ public struct GameSettings: Sendable, Equatable {
     public init(parsing launchOptions: String) {
         self.init()
         var variant: String?
-        var dxvkOn = false
+        var dxvkOn = false, kosmicKrispOn = false
+        var dxvkCap: Int?
         var marked: String?
         for word in Self.words(launchOptions) {
             guard let (key, value) = Self.split(word) else { continue }
@@ -190,6 +194,9 @@ public struct GameSettings: Sendable, Equatable {
             case Self.variantKey: variant = value
             case Self.layerMarkKey: marked = value
             case let key where EngineSpec.all.contains { $0.dxvkPlugin == key }: dxvkOn = value == "1"
+            case let key where EngineSpec.all.contains { $0.kosmicKrispPlugin == key }: kosmicKrispOn = value == "1"
+            case Self.dxvkConfigKey:
+                dxvkCap = Self.clauses(value).last { $0.key == Self.dxvkFrameRate }.flatMap { Int($0.value) }
             case Self.dxmtConfigKey:
                 for clause in Self.clauses(value) {
                     if clause.key == Self.dxmtFrameRate, let cap = Int(clause.value), cap > 0 { frameCap = cap }
@@ -201,6 +208,10 @@ public struct GameSettings: Sendable, Equatable {
         // Each engine has its own names for these; any of them means the same layer.
         if let variant, EngineSpec.all.contains(where: { $0.dxmtVariant == variant }) {
             layer = .dxmt
+        } else if let variant, EngineSpec.all.contains(where: { $0.plainVariant == variant }), kosmicKrispOn {
+            layer = .kosmicKrisp
+            // On any other layer this setting is the user's own.
+            if let dxvkCap, dxvkCap > 0 { frameCap = dxvkCap }
         } else if let variant, EngineSpec.all.contains(where: { $0.plainVariant == variant }), dxvkOn {
             layer = .dxvk
         } else if marked == "d3dmetal" {
@@ -214,8 +225,8 @@ public struct GameSettings: Sendable, Equatable {
     }
 
     /// The assignments for this layer on one engine. `foreignClauses` are parts of the user's own DXMT_CONFIG,
-    /// which are kept.
-    func assignments(foreignClauses: [String] = [], engine: EngineSpec) -> [String] {
+    /// which are kept, and `foreignDXVK` parts of their DXVK_CONFIG.
+    func assignments(foreignClauses: [String] = [], foreignDXVK: [String] = [], engine: EngineSpec) -> [String] {
         var result: [String] = []
         let forD3DMetal = layer == .automatic || layer == .d3dMetal
         let forDXMT = layer == .automatic || layer == .dxmt
@@ -226,6 +237,7 @@ public struct GameSettings: Sendable, Equatable {
         case .d3dMetal: result.append("\(Self.layerMarkKey)=d3dmetal")
         case .dxmt: result.append("\(Self.variantKey)=\(engine.dxmtVariant)")
         case .dxvk: result += ["\(Self.variantKey)=\(engine.plainVariant)", "\(engine.dxvkPlugin)=1"]
+        case .kosmicKrisp: result += ["\(Self.variantKey)=\(engine.plainVariant)", "\(engine.kosmicKrispPlugin)=1"]
         }
         if forD3DMetal {
             if let rayTracing { result.append("D3DM_SUPPORT_DXR=\(rayTracing ? 1 : 0)") }
@@ -249,6 +261,9 @@ public struct GameSettings: Sendable, Equatable {
             if let backgroundEffects { result.append("DXVK_ASYNC=\(backgroundEffects ? 1 : 0)") }
             if let cap { result.append("DXVK_FRAME_RATE=\(cap)") }
         }
+        var dxvk = foreignDXVK
+        if layer == .kosmicKrisp, let cap { dxvk.append("\(Self.dxvkFrameRate)=\(cap)") }
+        if !dxvk.isEmpty { result.append("\(Self.dxvkConfigKey)=\"\(dxvk.joined(separator: ";"))\"") }
         if let performanceHUD { result.append("MTL_HUD_ENABLED=\(performanceHUD ? 1 : 0)") }
         if forD3DMetal, let metal4 { result.append("D3DM_MTL4=\(metal4 ? 1 : 0)") }
         return result
@@ -258,7 +273,9 @@ public struct GameSettings: Sendable, Equatable {
     /// With nothing to set and nothing of the user's own, the result is empty, so Steam's field is left clear.
     /// `engine` is the Wine engine the game runs on, whose layer files the options have to name.
     public func launchOptions(merging existing: String = "", engine: EngineSpec) -> String {
-        var foreignClauses: [String] = []
+        var foreignClauses: [String] = [], foreignDXVK: [String] = []
+        let writesDXVKCap = layer == .kosmicKrisp && (frameCap ?? 0) > 0
+        let ownsDXVKCap = writesDXVKCap || GameSettings(parsing: existing).layer == .kosmicKrisp
         var words: [String] = []
         for word in Self.words(existing) {
             guard let (key, value) = Self.split(word) else { words.append(word); continue }
@@ -266,7 +283,7 @@ public struct GameSettings: Sendable, Equatable {
             if key == Self.variantKey {
                 // The user's own runner variant stays unless the chosen layer needs the place.
                 let ours = EngineSpec.all.contains { $0.dxmtVariant == value || $0.plainVariant == value }
-                if ours || layer == .dxmt || layer == .dxvk { continue }
+                if ours || layer == .dxmt || layer == .dxvk || layer == .kosmicKrisp { continue }
             }
             if key == Self.dxmtConfigKey {
                 foreignClauses += Self.clauses(value)
@@ -274,9 +291,13 @@ public struct GameSettings: Sendable, Equatable {
                     .map { "\($0.key)=\($0.value)" }
                 continue
             }
+            if key == Self.dxvkConfigKey, ownsDXVKCap {
+                foreignDXVK += Self.clauses(value).filter { $0.key != Self.dxvkFrameRate }.map { "\($0.key)=\($0.value)" }
+                continue
+            }
             words.append(word)
         }
-        let own = assignments(foreignClauses: foreignClauses, engine: engine)
+        let own = assignments(foreignClauses: foreignClauses, foreignDXVK: foreignDXVK, engine: engine)
         if own.isEmpty, words.allSatisfy({ $0 == "%command%" }) { return "" }
         if !words.contains("%command%") { words.append("%command%") }
         return (own + words).joined(separator: " ")
@@ -310,7 +331,7 @@ public enum GamePreset: String, Sendable, CaseIterable, Identifiable {
             // Only D3DMetal has a setting that buys speed. DXMT's upscaling enlarges the picture, it does not
             // draw less (seen with LEGO Builder's Journey, 2026-11-18), and DXVK's background preparing makes
             // a game smoother, not faster, so it is left as a switch of its own (decided 2026-11-18).
-            case .dxmt, .dxvk, .automatic, nil: return nil
+            case .dxmt, .dxvk, .kosmicKrisp, .automatic, nil: return nil
             }
         case .bestBattery:
             return GameSettings(layer: layer, frameCap: 30)

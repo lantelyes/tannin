@@ -730,6 +730,27 @@ final class AppModel {
         }
     }
 
+    // MARK: KosmicKrisp
+
+    var kosmicKrispIsAdded: Bool { status.map { $0.kosmicKrisp != .notAdded } ?? false }
+
+    /// Downloads KosmicKrisp, or replaces an earlier version. Steam stays open.
+    func addKosmicKrisp() async {
+        guard hasRendererEngine, !isBusy, !isShowingFixture, await waitForGames() else { return }
+        let paths = paths
+        await perform("Installing KosmicKrisp", failure: "Tannin couldn’t install KosmicKrisp") {
+            try KosmicKrisp(paths: paths).install(WorkContext(quiet: true))
+        }
+    }
+
+    func removeKosmicKrisp() async {
+        guard !isBusy, !isShowingFixture, await waitForGames() else { return }
+        let paths = paths
+        await perform("Removing KosmicKrisp", failure: "Tannin couldn’t remove KosmicKrisp") {
+            try KosmicKrisp(paths: paths).remove()
+        }
+    }
+
     func showD3DMetalInFinder() {
         guard let toolkit = EngineStore(paths: paths).d3dMetal() else { return }
         NSWorkspace.shared.activateFileViewerSelecting([toolkit.lib.deletingLastPathComponent()])

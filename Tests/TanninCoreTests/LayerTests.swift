@@ -124,7 +124,9 @@ private func dll(_ label: String, builtin: Bool) -> Data {
     @Test func onlyDXMTIsOfferedToA32BitGame() {
         #expect(GraphicsLayer.allCases.filter { $0.isOffered(is32Bit: true, toolkitAdded: true) } == [.automatic, .dxmt])
         #expect(GraphicsLayer.allCases.filter { $0.isOffered(is32Bit: false, toolkitAdded: false) } == [.automatic, .dxmt, .dxvk])
-        #expect(GraphicsLayer.allCases.filter { $0.isOffered(is32Bit: false, toolkitAdded: true) } == GraphicsLayer.allCases)
+        #expect(GraphicsLayer.allCases.filter { $0.isOffered(is32Bit: false, toolkitAdded: true, kosmicKrispAdded: true) } == GraphicsLayer.allCases)
+        #expect(!GraphicsLayer.kosmicKrisp.isOffered(is32Bit: false, toolkitAdded: true))
+        #expect(!GraphicsLayer.kosmicKrisp.isOffered(is32Bit: true, toolkitAdded: true, kosmicKrispAdded: true))
     }
 }
 
@@ -232,6 +234,9 @@ private func dll(_ label: String, builtin: Bool) -> Data {
         let quiet = "msync: up and running.\n[mvk-info] MoltenVK version 1.4.2\n"
         #expect(LayerUsage.reading(wineLog: dxmt, d3dMetalPossible: true) == .dxmt)
         #expect(LayerUsage.reading(wineLog: dxvk, d3dMetalPossible: true) == .dxvk)
+        let kosmicKrisp = "info:  DXVK: v3.1.1\ninfo:  Apple M2 Max:\n  Driver   : KosmicKrisp 27.0.0\n"
+        #expect(LayerUsage.reading(wineLog: kosmicKrisp, d3dMetalPossible: true) == .kosmicKrisp)
+        #expect(LayerUsage.reading(wineLog: "info:  Game: a.exe\n" + kosmicKrisp, d3dMetalPossible: true, launchedExecutable: "a.exe") == .kosmicKrisp)
         #expect(LayerUsage.reading(wineLog: d3dMetal, d3dMetalPossible: true) == .d3dMetal)
         #expect(LayerUsage.reading(wineLog: d3dMetal, d3dMetalPossible: false) == nil)
         // Nothing to go on: say nothing rather than guess.
@@ -577,6 +582,72 @@ private func makeEngines(_ specs: [EngineSpec]) throws -> Paths {
         #expect(LayerStore(paths: paths, spec: .wine1119).runnerHasDXMT(runner, arch: "x86_64"))
     }
 
+    /// What 4.0 beta 4 has in `redist/lib`, with empty files.
+    private func beta4(at lib: URL) throws {
+        for file in ["external/D3DMetal.framework/D3DMetal", "external/CrossArchitecture.framework/CrossArchitecture",
+                     "external/libd3dshared.dylib", "wine/x86_64-windows/d3d12.dll", "wine/x86_64-unix/d3d12.so",
+                     "wine/aarch64-windows/d3d12.dll", "wine/aarch64-unix/libcrossarchitecture.so"] {
+            let url = lib.appending(path: file)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(file.utf8).write(to: url)
+        }
+    }
+
+    @Test func crossArchitectureHasToBeApplesWhenItIsThere() throws {
+        let fm = FileManager.default
+        let external = fm.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? fm.removeItem(at: external) }
+        try fm.createDirectory(at: external.appending(path: "D3DMetal.framework"), withIntermediateDirectories: true)
+        func checked() throws -> [String] {
+            var seen: [String] = []
+            try GPTK.verifyFrameworks(in: external) { seen.append("\($0.lastPathComponent) \($1)") }
+            return seen
+        }
+        let d3dMetal = "D3DMetal.framework com.apple.D3DMetal"
+        let cross = "CrossArchitecture.framework com.apple.CrossArchitecture"
+        // Betas 1 to 3 do not have it.
+        #expect(try checked() == [d3dMetal])
+        let framework = external.appending(path: "CrossArchitecture.framework")
+        try fm.createSymbolicLink(atPath: framework.path, withDestinationPath: "nowhere")
+        #expect(try checked() == [d3dMetal, cross])
+        try fm.removeItem(at: framework)
+        try fm.createDirectory(at: framework, withIntermediateDirectories: true)
+        #expect(try checked() == [d3dMetal, cross])
+        // The real check refuses one that Apple did not sign.
+        #expect(throws: GPTKError.self) { try GPTK.verifyApple(framework, identifier: "com.apple.CrossArchitecture") }
+    }
+
+    @Test func beta4GoesInWithoutItsARMHalfAndComesOutWhole() throws {
+        let paths = try makeEngine()
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: paths.home) }
+        let runner = Runner(paths: paths, spec: .wine1119).root
+        try fm.createDirectory(at: runner.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.copyItem(at: Engine(paths: paths, spec: .wine1119).wine, to: runner)
+        let toolkit = paths.home.appending(path: "toolkit/lib")
+        try beta4(at: toolkit)
+        let link = D3DMetalLink(paths: paths, spec: .wine1119)
+        func has(_ path: String) -> Bool { fm.fileExists(atPath: runner.appending(path: "lib/\(path)").path) }
+
+        try link.copyIn(toolkit)
+        #expect(has("external/D3DMetal.framework/D3DMetal"))
+        #expect(has("external/CrossArchitecture.framework/CrossArchitecture"))
+        #expect(has("wine/x86_64-unix/d3d12.so"))
+        #expect(!has("wine/aarch64-windows"))
+        #expect(!has("wine/aarch64-unix"))
+
+        // Tannin 0.12.1 copied the ARM half too. Taking the toolkit out clears that away as well.
+        for name in ["aarch64-windows", "aarch64-unix"] {
+            try fm.copyItem(at: toolkit.appending(path: "wine/\(name)"), to: runner.appending(path: "lib/wine/\(name)"))
+        }
+        try link.unlink()
+        for path in ["external/D3DMetal.framework", "external/CrossArchitecture.framework", "external/libd3dshared.dylib",
+                     "wine/aarch64-windows", "wine/aarch64-unix"] {
+            #expect(!has(path), "\(path)")
+        }
+        #expect(LayerStore(paths: paths, spec: .wine1119).runnerHasDXMT(runner, arch: "x86_64"))
+    }
+
     @Test func nothingChangesWhileAGameIsRunning() throws {
         let paths = try makeEngines([.wine1119])
         defer { try? FileManager.default.removeItem(at: paths.home) }
@@ -604,6 +675,9 @@ private func makeEngines(_ specs: [EngineSpec]) throws -> Paths {
         #expect(LogReader.enginesLine(installed: [], fallback: nil) == "none installed")
         #expect(LogReader.renderersLine(d3dMetal: "4.0b3") == "D3DMetal 4.0b3, DXMT 0.80, DXVK 1.10.3")
         #expect(LogReader.renderersLine(d3dMetal: nil) == "D3DMetal not added, DXMT 0.80, DXVK 1.10.3")
+        #expect(LogReader.renderersLine(d3dMetal: nil, kosmicKrisp: .added)
+            == "D3DMetal not added, DXMT 0.80, DXVK 1.10.3, KosmicKrisp 27.0.0-devel with DXVK 3.1.1")
+        #expect(LogReader.renderersLine(d3dMetal: nil, kosmicKrisp: .updateAvailable).hasSuffix(", KosmicKrisp (earlier version)"))
     }
 }
 

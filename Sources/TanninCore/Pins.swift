@@ -26,10 +26,10 @@ public struct ValveFile: Sendable, Equatable {
 public enum Pins {
     /// Wine 11.23 with the CrossOver 26.3 changes, built by public CI. What setup installs on a new Mac.
     public static let engine1123 = Pin(
-        name: "winecx-gptk-4.9.0-Libraries.tar.gz",
-        urls: ["https://github.com/dappermint/winecx-gptk/releases/download/runtime-v4.9.0/Libraries.tar.gz"],
-        sha256: "9842da3ec082536a8b872dced01575eeb67fab42a2834bf9b00db82bdeba1717",
-        size: 478_481_396
+        name: "winecx-gptk-4.9.1-Libraries.tar.gz",
+        urls: ["https://github.com/dappermint/winecx-gptk/releases/download/runtime-v4.9.1/Libraries.tar.gz"],
+        sha256: "edadb16265bd07547b6c470a86d3b1f6b9c7c9f7c046417e2c91dcf97bb0f3ed",
+        size: 482_494_327
     )
 
     /// Wine 11.19 with the CrossOver 26.3 changes. Build 4.8.11 took the place of 4.8.3, which Tannin up to 0.7
@@ -49,17 +49,35 @@ public enum Pins {
         size: 461_979_260
     )
 
+    /// Mesa's KosmicKrisp driver and Khronos's Vulkan loader, built for x86_64 so that Wine can load them under
+    /// Rosetta. Neither project publishes such a build. This one is Mesa commit 681b4df with the
+    /// `fillModeNonSolid` patch from winecx-gptk, which DXVK 3 needs; the recipe is in the same repository.
+    public static let kosmicKrisp = Pin(
+        name: "windoof-kosmickrisp-kk27.0.0-devel-681b4df-1-x86_64.tar.xz",
+        urls: ["https://github.com/mkloubert/windoof-wine/releases/download/kk27.0.0-devel-681b4df-1/windoof-kosmickrisp-kk27.0.0-devel-681b4df-1-x86_64.tar.xz"],
+        sha256: "fa747fe786fec6482e7e268207d6def6ea7b12019ebf8fa4dff958c3e2acfa35",
+        size: 2_029_204
+    )
+
+    /// DXVK's own release, for use with KosmicKrisp only. It does not run on MoltenVK.
+    public static let kosmicKrispDXVK = Pin(
+        name: "dxvk-3.1.1.tar.gz",
+        urls: ["https://github.com/doitsujin/dxvk/releases/download/v3.1.1/dxvk-3.1.1.tar.gz"],
+        sha256: "40565b4a724aadc4433fa4e010b4b23916d9b1f1baeee64e17186db94f54e608",
+        size: 18_041_512
+    )
+
     /// The name an engine download is kept under, which is also how an earlier build's download is found again.
     public static func engineDownloadName(version: String) -> String { "winecx-gptk-\(version)-Libraries.tar.gz" }
 
     /// NotProton release: Steam add-on, Steam bridge, signatures, helpers.
     public static let notProton = Pin(
         name: notProtonDownloadName(version: notProtonVersion),
-        urls: ["https://github.com/NotProtonNot/NotProton/releases/download/v1.3.0/NotProton.zip"],
-        sha256: "e00bbdef74e4300678f768262cabbb7a7bd6b56bc9e9ccc29cd2bb20d266639a",
-        size: 73_783_840
+        urls: ["https://github.com/NotProtonNot/NotProton/releases/download/v1.3.2/NotProton.zip"],
+        sha256: "56c8effa916fe5a733a0b94d175ca5974fbc562dfc34e7b78774c3c2faa65b05",
+        size: 73_895_500
     )
-    public static let notProtonVersion = "1.3.0"
+    public static let notProtonVersion = "1.3.2"
     /// The release every Tannin up to 0.7 installed. An install with no note of its version is on this one.
     public static let notProtonEarlierVersion = "1.2.6"
     public static func notProtonDownloadName(version: String) -> String { "NotProton-\(version).zip" }
@@ -67,7 +85,7 @@ public enum Pins {
         "NotProton.app/Contents/Resources/NotProtonApp_NotProtonApp.bundle/Contents/Resources/payload"
 
     // Valve's own files, from Valve's CDN. Hashes copied from NotProton's `valve-packages.manifest`, which is
-    // the same in v1.2.6 and v1.2.9.
+    // the same in every release from v1.2.6 to v1.3.2.
     private static let valveBases = [
         "https://client-update.akamai.steamstatic.com",
         "https://steamcdn-a.akamaihd.net/client",
