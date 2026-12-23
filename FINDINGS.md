@@ -873,6 +873,27 @@ build changes under the same names (the rehearsal copies had no game started aft
 Tannin's App Management permission across a Tannin update on another Mac. If it does not, Update Steam Play
 stops with the "macOS blocked Tannin" message before it changes anything.
 
+## December 23, 2026 — NotProton 1.3.2, winecx 4.9.1, Sparkle 2.11.0 and Toolkit 4.0 beta 4
+
+Worked out from the downloads on Linux, then tried on the Mac on December 22 (last item).
+
+- **winecx 4.9.1** (Wine 11.23) adds two winegstreamer patches, for H.264 video in Unreal Engine 5 games. DXMT is
+  still 0.80, DXVK 1.10.3 and MoltenVK 1.4.2. The ntdll patch carries over; see `Tools/ntdll-patch/UPSTREAM.md`.
+- **NotProton 1.3.2** has the same payload files, signature sets and Valve files as 1.3.0. Its launch script changed
+  a lot. Both places the profile driver edits are still there once each, and the driver made from it parses with `sh -n`.
+- **Its launch script rebuilds each game's runner copy** ("layout 2" in the stamp), so the first start of a game
+  after the update takes longer.
+- **Toolkit 4.0 beta 4** adds `external/CrossArchitecture.framework`, `wine/aarch64-windows` and
+  `wine/aarch64-unix`, going by other projects' notes (frankea/Whisky #459, scarletnx/xspe #1937). Apple's download
+  needs an account, so the image was not opened at this stage. Tannin now holds the framework to Apple's signature, leaves
+  the ARM folders out of its x86_64 runners, and removes all three with D3DMetal. With an `aarch64-unix` folder in
+  the runner, NotProton 1.3.2 logs that the runner is incomplete.
+- **On the Mac:** Update Steam Play took the real install from 0.12.1 to these releases, and Steam signed in
+  afterwards. Apple's own beta 4 image was accepted. One of those notes lists its `wine/x86_64-unix` as empty, but it
+  has the files D3DMetal needs. Shift At Midnight reached its main menu on beta 4 with Direct3D 11 and with
+  Direct3D 12, and on DXMT once D3DMetal was removed. That is from its logs, not from looking at the picture.
+- **Not done yet:** Red Dead Redemption 2 with its profile on NotProton 1.3.2, and an in-app update with Sparkle 2.11.0.
+
 ## December 6, 2026 — Red Dead Redemption 2 in Steam
 
 Steam verified an independent copy of RDR2 (app 1174180, build 13773296) and ran its official
@@ -885,21 +906,3 @@ Starting Story reached Chapter 1, Colter. Riding forward advanced the tutorial t
 Dutch’s speed. After quitting to desktop from the pause menu and pressing Play in Steam
 again, the same recipe reached controllable riding on a second launch. The game used its
 own graphics defaults. This check covers the opening Story mission on this M2 Max.
-
-## December 23, 2026 — NotProton 1.3.2, winecx 4.9.1, Sparkle 2.11.0 and Toolkit 4.0 beta 4
-
-Worked out from the downloads on Linux. No game was started and no Steam was changed.
-
-- **winecx 4.9.1** (Wine 11.23) adds two winegstreamer patches, for H.264 video in Unreal Engine 5 games. DXMT is
-  still 0.80, DXVK 1.10.3 and MoltenVK 1.4.2. The ntdll patch carries over; see `Tools/ntdll-patch/UPSTREAM.md`.
-- **NotProton 1.3.2** has the same payload files, signature sets and Valve files as 1.3.0. Its launch script changed
-  a lot. Both places the profile driver edits are still there once each, and the driver made from it parses with `sh -n`.
-- **Its launch script rebuilds each game's runner copy** ("layout 2" in the stamp), so the first start of a game
-  after the update takes longer.
-- **Toolkit 4.0 beta 4** adds `external/CrossArchitecture.framework`, `wine/aarch64-windows` and
-  `wine/aarch64-unix`, going by other projects' notes (frankea/Whisky #459, scarletnx/xspe #1937). Apple's download
-  needs an account, so the image itself was not opened. Tannin now holds the framework to Apple's signature, leaves
-  the ARM folders out of its x86_64 runners, and removes all three with D3DMetal. With an `aarch64-unix` folder in
-  the runner, NotProton 1.3.2 logs that the runner is incomplete.
-- **Not known:** one of those notes lists beta 4's `wine/x86_64-unix` as empty. In beta 3 it held symlinks to
-  `libd3dshared.dylib`. If they are really gone, D3DMetal may not load in the runner.
