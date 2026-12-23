@@ -47,6 +47,15 @@ already had did not change.
 
 The verified 4.7.4 rebuild differs from 4.7.3 only in the PE timestamp and checksum in each architecture. Tannin reuses the 4.7.3 recipe data and checks separate input and output hashes for both builds.
 
+## winecx 4.9.1 (Wine 11.23), added on 2026-12-23
+
+Its two ntdlls differ from 4.9.0's only in the PE timestamp and checksum. `apply.py` with 4.9.0's detours finds the
+same hook and the same place in both files; run on 4.9.0's own files it still gives the patched hashes Tannin has
+for them. So 4.9.1 shares 4.9.0's detours and recipe data, under its own input and output hashes.
+
+NotProton 1.3.2 changed `resolve.py`, `apply.py`, `build-ntdll.sh` and `build64.sh`, for its ARM (FEX) builds. The
+copies here stay at v1.2.9.
+
 ## Tannin's own addition
 
 `make-recipe.py` is Tannin's (GPL-3.0). It compares a clean ntdll with the copy `apply.py` produced and prints the

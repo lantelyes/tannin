@@ -11,7 +11,10 @@ public struct ProfileSteamTool: Sendable {
   }
   public var name: String { "tannin-profiles-" + spec.build }
   var directory: URL { store.paths.steamData.appending(path: "compatibilitytools.d/\(name)") }
-  static let stockDigest = "ea1b381fda293e93bbfb5d96c91e164310db8f16e700fbbaf3a8b93e7b2f6bdf"
+  /// The launch script of the NotProton release Tannin installs, which the profile driver is made from.
+  static let stockDigest = "8a3ea77a5b1b032cecf10c2c4f29476de14877bd939f10709f5437d835595928"
+  /// The same script in earlier releases (1.3.0), which an installed tool may still be stamped with.
+  static let earlierStockDigests = ["ea1b381fda293e93bbfb5d96c91e164310db8f16e700fbbaf3a8b93e7b2f6bdf"]
 
   public static var helper: URL? {
     guard let executable = Bundle.main.executableURL else { return nil }
@@ -90,7 +93,8 @@ public struct ProfileSteamTool: Sendable {
     let hashes = stamp.split(separator: "\n")
     // 0.9.0 and 0.9.1 recorded the helper first. Newer tools record the bridge digest first.
     guard let first = hashes.first else { return false }
-    let helper = String(first) == Self.stockDigest ? hashes.dropFirst().first : first
+    let isBridge = ([Self.stockDigest] + Self.earlierStockDigests).contains(String(first))
+    let helper = isBridge ? hashes.dropFirst().first : first
     guard let helper else { return false }
     return driverFilesAreUsable(helperDigest: String(helper))
   }

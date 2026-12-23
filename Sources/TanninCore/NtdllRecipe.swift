@@ -80,7 +80,12 @@ public struct NtdllRecipe: Sendable {
         return Data(patched)
     }
 
-    public static let all: [NtdllRecipe] = original + zip(NtdllPatch.pins1117, NtdllPatch.pins1117Current).compactMap { old, new in
+    /// Rebuilds whose ntdll differs from the earlier one only in its PE timestamp and checksum. The bytes the
+    /// patch changes are the same, so they share its runs under their own hashes.
+    private static let rebuilds = Array(zip(NtdllPatch.pins1117, NtdllPatch.pins1117Current))
+        + Array(zip(NtdllPatch.pins1123, NtdllPatch.pins1123Current))
+
+    public static let all: [NtdllRecipe] = original + rebuilds.compactMap { old, new in
         guard let previous = original.first(where: { $0.cleanSHA256 == old.cleanSHA256 && $0.arch == new.arch }) else { return nil }
         return NtdllRecipe(arch: new.arch, cleanSHA256: new.cleanSHA256, patchedSHA256: new.patchedSHA256,
                            size: previous.size, grownSize: previous.grownSize, runs: previous.runs)

@@ -30,9 +30,9 @@ public struct EngineSpec: Sendable, Hashable, Identifiable {
     public var dxvkPlugin: String { "NOTPROTON_TANNIN_DXVK\(layerSuffix.uppercased().replacingOccurrences(of: "-", with: "_"))" }
 
     public static let wine1123 = EngineSpec(
-        version: "4.9.0", wine: "11.23", pin: Pins.engine1123, build: "tannin-1123",
+        version: "4.9.1", wine: "11.23", pin: Pins.engine1123, build: "tannin-1123",
         toolName: "notproton-tannin-1123", layerSuffix: "-1123", note: "The latest version tested with Tannin.",
-        earlierVersions: []
+        earlierVersions: ["4.9.0"]
     )
 
     /// The names are the ones Tannin 0.2 and 0.3 used, so their installs carry on. Build 4.8.11 took over from

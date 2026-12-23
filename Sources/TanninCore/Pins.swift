@@ -26,10 +26,10 @@ public struct ValveFile: Sendable, Equatable {
 public enum Pins {
     /// Wine 11.23 with the CrossOver 26.3 changes, built by public CI. What setup installs on a new Mac.
     public static let engine1123 = Pin(
-        name: "winecx-gptk-4.9.0-Libraries.tar.gz",
-        urls: ["https://github.com/dappermint/winecx-gptk/releases/download/runtime-v4.9.0/Libraries.tar.gz"],
-        sha256: "9842da3ec082536a8b872dced01575eeb67fab42a2834bf9b00db82bdeba1717",
-        size: 478_481_396
+        name: "winecx-gptk-4.9.1-Libraries.tar.gz",
+        urls: ["https://github.com/dappermint/winecx-gptk/releases/download/runtime-v4.9.1/Libraries.tar.gz"],
+        sha256: "edadb16265bd07547b6c470a86d3b1f6b9c7c9f7c046417e2c91dcf97bb0f3ed",
+        size: 482_494_327
     )
 
     /// Wine 11.19 with the CrossOver 26.3 changes. Build 4.8.11 took the place of 4.8.3, which Tannin up to 0.7
@@ -55,11 +55,11 @@ public enum Pins {
     /// NotProton release: Steam add-on, Steam bridge, signatures, helpers.
     public static let notProton = Pin(
         name: notProtonDownloadName(version: notProtonVersion),
-        urls: ["https://github.com/NotProtonNot/NotProton/releases/download/v1.3.0/NotProton.zip"],
-        sha256: "e00bbdef74e4300678f768262cabbb7a7bd6b56bc9e9ccc29cd2bb20d266639a",
-        size: 73_783_840
+        urls: ["https://github.com/NotProtonNot/NotProton/releases/download/v1.3.2/NotProton.zip"],
+        sha256: "56c8effa916fe5a733a0b94d175ca5974fbc562dfc34e7b78774c3c2faa65b05",
+        size: 73_895_500
     )
-    public static let notProtonVersion = "1.3.0"
+    public static let notProtonVersion = "1.3.2"
     /// The release every Tannin up to 0.7 installed. An install with no note of its version is on this one.
     public static let notProtonEarlierVersion = "1.2.6"
     public static func notProtonDownloadName(version: String) -> String { "NotProton-\(version).zip" }
@@ -67,7 +67,7 @@ public enum Pins {
         "NotProton.app/Contents/Resources/NotProtonApp_NotProtonApp.bundle/Contents/Resources/payload"
 
     // Valve's own files, from Valve's CDN. Hashes copied from NotProton's `valve-packages.manifest`, which is
-    // the same in v1.2.6 and v1.2.9.
+    // the same in every release from v1.2.6 to v1.3.2.
     private static let valveBases = [
         "https://client-update.akamai.steamstatic.com",
         "https://steamcdn-a.akamaihd.net/client",

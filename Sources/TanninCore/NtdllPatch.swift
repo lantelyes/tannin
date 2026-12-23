@@ -41,7 +41,7 @@ public struct NtdllPatch: Sendable {
     public var pins: [NtdllPin] { Self.pins(version: spec.versionOnDisk(paths)) }
 
     static let pinsByVersion: [String: [NtdllPin]] = [
-        "4.9.0": pins1123, "4.8.11": pins1119, "4.8.3": pins1119Earlier, "4.7.3": pins1117, "4.7.4": pins1117Current,
+        "4.9.1": pins1123Current, "4.9.0": pins1123, "4.8.11": pins1119, "4.8.3": pins1119Earlier, "4.7.3": pins1117, "4.7.4": pins1117Current,
     ]
 
     /// winecx 4.9.0 (Wine 11.23). Its 32-bit ntdll has no room for the detour, so the patch adds a section for
@@ -57,6 +57,20 @@ public struct NtdllPatch: Sendable {
                  detourFile: "detour32-winecx-4.9.0.bin",
                  detourSHA256: "58ea2f3b6a0ad045fe5690d6ae8927be5c999ad79ab4ba36c5f71be0879f92e0",
                  patchedSHA256: "f708e6e7b3699c8f2b972687652d5b301fa8336c548219677e91783cd9462704"),
+    ]
+
+    /// 4.9.1 changes only the PE timestamp and checksum on both architectures.
+    static let pins1123Current: [NtdllPin] = [
+        NtdllPin(arch: "x86_64",
+                 cleanSHA256: "c5dac2f402892ef91c81532f91b9062cd75f8f2d820611988572d880f2216763",
+                 detourFile: "detour2-winecx-4.9.0.bin",
+                 detourSHA256: "bafb31879a0a1e3483e160308c6bd0c24d3102717377dbf030d40ecf608df55d",
+                 patchedSHA256: "71bae8314e5e58889aa9dcfa1eef61e92c9e94f0f11f5936fa2ce4730c686687"),
+        NtdllPin(arch: "i386",
+                 cleanSHA256: "09136db61e0619edb05affdcba3bc83fbd6a7ff767771885d975e952ab70d56d",
+                 detourFile: "detour32-winecx-4.9.0.bin",
+                 detourSHA256: "58ea2f3b6a0ad045fe5690d6ae8927be5c999ad79ab4ba36c5f71be0879f92e0",
+                 patchedSHA256: "c13011210c17f3aec7bcdac45261bffe5f757812cac7dedad71de95920864319"),
     ]
 
     /// winecx 4.8.11 (Wine 11.19). The hook and every address are where 4.8.3 has them, so the two detours are
