@@ -888,16 +888,19 @@ own graphics defaults. This check covers the opening Story mission on this M2 Ma
 
 ## December 23, 2026: KosmicKrisp as an optional renderer
 
-Checked from files, not yet by running a game:
+Checked from files:
 
 - `win32u.so` in winecx-gptk 4.7.4, 4.8.11, 4.9.0 and 4.9.1 has CrossOver’s `CX_LIBVULKAN` hook. winecx-gptk
   documents that it only applies while `CX_ACTIVE_GRAPHICS_BACKEND` is `wined3d`.
-- NotProton 1.3.0’s own descriptor reader accepts the plugin Tannin writes, spaces in the path included, and none
-  of the three variables is one its launch script reserves.
+- The descriptor readers of NotProton 1.3.0 and 1.3.2 both accept the plugin Tannin writes, spaces in the path included, and none
+  of the three variables is one their launch scripts reserve.
 - DXVK 3.1.1 has no `DXVK_FRAME_RATE` any more. The cap goes in `DXVK_CONFIG` as `dxvk.maxFrameRate`.
 - KosmicKrisp has no transform feedback, so Direct3D 10 and 11 stream output won’t work on it.
 - winecx-gptk’s tests on an A18 Pro ran Hades (Direct3D 11 and Vulkan), Portal and Sonic Adventure DX on this
   driver patch and DXVK version. Its build of the driver is not the one pinned here.
 
-**Not done yet:** any game through Tannin; Red Dead Redemption 2 on KosmicKrisp; 32-bit games, since the launch
-script only copies DLLs into `system32`.
+Run on the Mac on December 22: Tannin installed it, and Shift At Midnight (64-bit) reached its main menu with the
+KosmicKrisp driver loaded, going by its logs. Tannin refused to remove it while that game was set to it.
+
+**Not done yet:** a look at the picture, and play past the menu; Red Dead Redemption 2 on KosmicKrisp; 32-bit games,
+since NotProton 1.3.0 only copies DLLs into `system32`. NotProton 1.3.2 adds `stage32` for `syswow64`.

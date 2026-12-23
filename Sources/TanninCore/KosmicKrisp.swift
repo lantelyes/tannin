@@ -44,7 +44,7 @@ public struct KosmicKrisp: Sendable {
     }
 
     static let pins = [Pins.kosmicKrisp, Pins.kosmicKrispDXVK]
-    /// DXVK 3 brings its own `dxgi`. The launch script only copies into `system32`, so there is no 32-bit half.
+    /// DXVK 3 brings its own `dxgi`. Only the 64-bit files are taken, since only 64-bit games are offered this.
     static let dxvkFiles = ["d3d9.dll", "d3d10core.dll", "d3d11.dll", "dxgi.dll"]
     static let loaderPath = "driver/lib/libvulkan.1.dylib"
     static let manifestPath = "driver/share/vulkan/icd.d/kosmickrisp_icd.json"
