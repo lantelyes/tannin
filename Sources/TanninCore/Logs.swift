@@ -76,9 +76,15 @@ public struct LogReader: Sendable {
         return installed.map { $0 == fallback && installed.count > 1 ? "\($0.wine) (default)" : $0.wine }.joined(separator: ", ")
     }
 
-    /// "D3DMetal 4.0b3, DXMT 0.80, DXVK 1.10.3", in the order the page lists them.
-    static func renderersLine(d3dMetal: String?) -> String {
-        "\(d3dMetal.map { "D3DMetal \($0)" } ?? "D3DMetal not added"), DXMT \(LayerStore.dxmtVersion), DXVK \(LayerStore.dxvkVersion)"
+    /// "D3DMetal 4.0b3, DXMT 0.80, DXVK 1.10.3", in the order the page lists them. KosmicKrisp is named once it
+    /// has been installed.
+    static func renderersLine(d3dMetal: String?, kosmicKrisp: KosmicKrispState = .notAdded) -> String {
+        let included = "\(d3dMetal.map { "D3DMetal \($0)" } ?? "D3DMetal not added"), DXMT \(LayerStore.dxmtVersion), DXVK \(LayerStore.dxvkVersion)"
+        return switch kosmicKrisp {
+        case .notAdded: included
+        case .updateAvailable: "\(included), KosmicKrisp (earlier version)"
+        case .added: "\(included), KosmicKrisp \(KosmicKrisp.driverVersion) with DXVK \(KosmicKrisp.dxvkVersion)"
+        }
     }
 }
 
@@ -183,7 +189,7 @@ public struct SteamPlayReport: Sendable {
             "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
             "Steam build \(versionField(status.steamBuild)) · \(state)",
             "Steam bridge \(versionField(status.bridgeVersion)) · Default Wine \(versionField(status.engineWine))",
-            LogReader.renderersLine(d3dMetal: status.d3dMetalVersion.map { versionField($0) })
+            LogReader.renderersLine(d3dMetal: status.d3dMetalVersion.map { versionField($0) }, kosmicKrisp: status.kosmicKrisp)
         ]
     }
 

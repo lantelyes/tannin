@@ -59,6 +59,9 @@ struct GameRunsOn: View {
                 if d3dMetalIsMissing, model.hasRendererEngine, is32Bit != true {
                     Button("Add…") { addD3DMetal() }.disabled(!model.canChooseD3DMetal)
                 }
+                if kosmicKrispIsMissing, model.hasRendererEngine {
+                    Button("Install") { Task { await model.addKosmicKrisp() } }
+                }
                 rendererPicker.labelsHidden().fixedSize()
             }
             .disabled(model.isBusy)
@@ -215,6 +218,8 @@ struct GameRunsOn: View {
     /// D3DMetal is what the game is set to, and it is not on this Mac.
     private var d3dMetalIsMissing: Bool { draft.layer == .d3dMetal && !d3dMetalIsAdded }
 
+    private var kosmicKrispIsMissing: Bool { draft.layer == .kosmicKrisp && !model.kosmicKrispIsAdded }
+
     private var rendererPicker: some View {
         Picker(selection: rendererChoice) {
             option(.automatic, detail: automaticDetail)
@@ -227,6 +232,12 @@ struct GameRunsOn: View {
             option(.dxmt, detail: GraphicsLayer.dxmt.summary)
             option(.dxvk, detail: is32Bit == true ? "64-bit games only" : GraphicsLayer.dxvk.summary)
                 .selectionDisabled(is32Bit == true)
+            // Offered here once it has been installed from Wine & Graphics, or while a game still asks for it.
+            if model.kosmicKrispIsAdded || kosmicKrispIsMissing {
+                option(.kosmicKrisp, detail: is32Bit == true ? "64-bit games only" :
+                       (kosmicKrispIsMissing ? "Not installed" : GraphicsLayer.kosmicKrisp.summary))
+                    .selectionDisabled(is32Bit == true)
+            }
             if !d3dMetalIsAdded {
                 // What is not on the Mac comes last, and says so.
                 if is32Bit == true {
@@ -284,6 +295,8 @@ struct GameRunsOn: View {
 
     private var caption: String? {
         if d3dMetalIsMissing { return "D3DMetal isn’t installed." }
+        if kosmicKrispIsMissing { return "KosmicKrisp isn’t installed." }
+        if draft.layer == .kosmicKrisp { return "Experimental. Switch back if the game has problems." }
         guard draft.layer == .automatic else { return nil }
         return automaticDetail
     }

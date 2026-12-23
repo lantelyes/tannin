@@ -124,7 +124,9 @@ private func dll(_ label: String, builtin: Bool) -> Data {
     @Test func onlyDXMTIsOfferedToA32BitGame() {
         #expect(GraphicsLayer.allCases.filter { $0.isOffered(is32Bit: true, toolkitAdded: true) } == [.automatic, .dxmt])
         #expect(GraphicsLayer.allCases.filter { $0.isOffered(is32Bit: false, toolkitAdded: false) } == [.automatic, .dxmt, .dxvk])
-        #expect(GraphicsLayer.allCases.filter { $0.isOffered(is32Bit: false, toolkitAdded: true) } == GraphicsLayer.allCases)
+        #expect(GraphicsLayer.allCases.filter { $0.isOffered(is32Bit: false, toolkitAdded: true, kosmicKrispAdded: true) } == GraphicsLayer.allCases)
+        #expect(!GraphicsLayer.kosmicKrisp.isOffered(is32Bit: false, toolkitAdded: true))
+        #expect(!GraphicsLayer.kosmicKrisp.isOffered(is32Bit: true, toolkitAdded: true, kosmicKrispAdded: true))
     }
 }
 
@@ -232,6 +234,9 @@ private func dll(_ label: String, builtin: Bool) -> Data {
         let quiet = "msync: up and running.\n[mvk-info] MoltenVK version 1.4.2\n"
         #expect(LayerUsage.reading(wineLog: dxmt, d3dMetalPossible: true) == .dxmt)
         #expect(LayerUsage.reading(wineLog: dxvk, d3dMetalPossible: true) == .dxvk)
+        let kosmicKrisp = "info:  DXVK: v3.1.1\ninfo:  Apple M2 Max:\n  Driver   : KosmicKrisp 27.0.0\n"
+        #expect(LayerUsage.reading(wineLog: kosmicKrisp, d3dMetalPossible: true) == .kosmicKrisp)
+        #expect(LayerUsage.reading(wineLog: "info:  Game: a.exe\n" + kosmicKrisp, d3dMetalPossible: true, launchedExecutable: "a.exe") == .kosmicKrisp)
         #expect(LayerUsage.reading(wineLog: d3dMetal, d3dMetalPossible: true) == .d3dMetal)
         #expect(LayerUsage.reading(wineLog: d3dMetal, d3dMetalPossible: false) == nil)
         // Nothing to go on: say nothing rather than guess.
@@ -670,6 +675,9 @@ private func makeEngines(_ specs: [EngineSpec]) throws -> Paths {
         #expect(LogReader.enginesLine(installed: [], fallback: nil) == "none installed")
         #expect(LogReader.renderersLine(d3dMetal: "4.0b3") == "D3DMetal 4.0b3, DXMT 0.80, DXVK 1.10.3")
         #expect(LogReader.renderersLine(d3dMetal: nil) == "D3DMetal not added, DXMT 0.80, DXVK 1.10.3")
+        #expect(LogReader.renderersLine(d3dMetal: nil, kosmicKrisp: .added)
+            == "D3DMetal not added, DXMT 0.80, DXVK 1.10.3, KosmicKrisp 27.0.0-devel with DXVK 3.1.1")
+        #expect(LogReader.renderersLine(d3dMetal: nil, kosmicKrisp: .updateAvailable).hasSuffix(", KosmicKrisp (earlier version)"))
     }
 }
 

@@ -46,7 +46,7 @@ struct GameRendererSettings: View {
                 toggle(.compile, symbol: "sparkles",
                        caption: "Reduces stutter. Some effects may appear a moment later.",
                        value: $draft.backgroundEffects, standard: GameSettings.Default.backgroundEffects)
-            case .automatic, nil:
+            case .kosmicKrisp, .automatic, nil:
                 EmptyView()
             }
         }

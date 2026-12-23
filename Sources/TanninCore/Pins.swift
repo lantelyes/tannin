@@ -49,6 +49,24 @@ public enum Pins {
         size: 461_979_260
     )
 
+    /// Mesa's KosmicKrisp driver and Khronos's Vulkan loader, built for x86_64 so that Wine can load them under
+    /// Rosetta. Neither project publishes such a build. This one is Mesa commit 681b4df with the
+    /// `fillModeNonSolid` patch from winecx-gptk, which DXVK 3 needs; the recipe is in the same repository.
+    public static let kosmicKrisp = Pin(
+        name: "windoof-kosmickrisp-kk27.0.0-devel-681b4df-1-x86_64.tar.xz",
+        urls: ["https://github.com/mkloubert/windoof-wine/releases/download/kk27.0.0-devel-681b4df-1/windoof-kosmickrisp-kk27.0.0-devel-681b4df-1-x86_64.tar.xz"],
+        sha256: "fa747fe786fec6482e7e268207d6def6ea7b12019ebf8fa4dff958c3e2acfa35",
+        size: 2_029_204
+    )
+
+    /// DXVK's own release, for use with KosmicKrisp only. It does not run on MoltenVK.
+    public static let kosmicKrispDXVK = Pin(
+        name: "dxvk-3.1.1.tar.gz",
+        urls: ["https://github.com/doitsujin/dxvk/releases/download/v3.1.1/dxvk-3.1.1.tar.gz"],
+        sha256: "40565b4a724aadc4433fa4e010b4b23916d9b1f1baeee64e17186db94f54e608",
+        size: 18_041_512
+    )
+
     /// The name an engine download is kept under, which is also how an earlier build's download is found again.
     public static func engineDownloadName(version: String) -> String { "winecx-gptk-\(version)-Libraries.tar.gz" }
 
