@@ -1,0 +1,5 @@
+# Python packages that Mesa's build needs. They write code during the build and are not in the result.
+meson==1.9.1
+mako==1.3.10
+packaging==25.0
+pyyaml==6.0.3
