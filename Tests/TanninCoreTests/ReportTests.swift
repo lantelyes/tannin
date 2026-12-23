@@ -6,7 +6,7 @@ import Testing
     private let status = TanninStatus(
         steamInstalled: true, steamPlay: .on, steamBuild: "1234", steamRunning: false, steamIsValveSigned: false,
         addonLoaded: true, updateFreeze: false, engineInstalled: true, engineWine: "11.19",
-        d3dMetalVersion: nil, bridgeVersion: "1.3.0", runnerProblems: [])
+        d3dMetalVersion: nil, bridgeVersion: "1.3.2", runnerProblems: [])
     private let games: [SteamPlayReport.Game] = [
         .init(id: "1174180", name: "Red Dead Redemption 2", wine: "11.23", renderer: .automatic,
               readiness: .ready, wantsVulkan: true, fixedWindow: nil),

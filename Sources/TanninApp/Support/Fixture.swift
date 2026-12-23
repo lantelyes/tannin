@@ -63,7 +63,7 @@ struct Fixture {
             ("showcase-settings", showcase()),
             ("showcase-custom", showcase(options: "NOTPROTON_ENV_TANNIN_LAYER=d3dmetal MTL_HUD_ENABLED=1 %command%")),
             ("showcase-profile", showcase(state: .update, options: "MTL_HUD_ENABLED=1 %command%")),
-            ("showcase-missing", showcase(state: .install(.wine1123, bytes: 478_481_396))),
+            ("showcase-missing", showcase(state: .install(.wine1123, bytes: 482_494_327))),
             ("showcase-steam", showcase(.steamPlay)),
             ("showcase-engines", showcase(.renderers)),
             ("showcase-logs", showcase(.logs)),
@@ -98,8 +98,8 @@ struct Fixture {
             ("game-d3dmetal", chosen("NOTPROTON_ENV_TANNIN_LAYER=d3dmetal D3DM_ENABLE_METALFX=1 D3DM_MAX_FPS=60 %command%", ran: .d3dMetal)),
             ("game-dxmt", chosen("NOTPROTON_RUNNER_VARIANT=tannin-dxmt-1123 DXMT_CONFIG=d3d11.preferredMaxFrameRate=60 %command%", ran: .dxmt)),
             ("game-dxvk", chosen("NOTPROTON_RUNNER_VARIANT=tannin-plain-1123 NOTPROTON_TANNIN_DXVK_1123=1 DXVK_ASYNC=1 DXVK_FRAME_RATE=60 %command%", ran: nil)),
-            ("profile-setup-missing", profileSetupFixture(.install(.wine1123, bytes: 478_481_396))),
-            ("profile-setup-downloading", profileSetupFixture(.install(.wine1123, bytes: 478_481_396), stage: .installing)),
+            ("profile-setup-missing", profileSetupFixture(.install(.wine1123, bytes: 482_494_327))),
+            ("profile-setup-downloading", profileSetupFixture(.install(.wine1123, bytes: 482_494_327), stage: .installing)),
             ("profile-setup-waiting", profileSetupFixture(.use(.wine1123), stage: .waitingForGame)),
             ("profile-setup-switching", profileSetupFixture(.use(.wine1123), stage: .applying)),
             ("profile-update-available", profileSetupFixture(.update)),
@@ -502,7 +502,7 @@ struct Fixture {
             fixture.profileSetupID = id
             fixture.profileStage = stage
             if stage == .installing {
-                fixture.profileDownload = DownloadProgress(name: "Wine", received: 182_000_000, total: 478_481_396, isVerifying: false)
+                fixture.profileDownload = DownloadProgress(name: "Wine", received: 182_000_000, total: 482_494_327, isVerifying: false)
             }
         }
         if retry { fixture.profileIssues[id] = .download }
