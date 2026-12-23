@@ -40,30 +40,28 @@ done
 
 limit() { perl -e 'alarm shift; exec @ARGV or die' "$@"; } # <seconds> <command...>
 
-result=0
-run() { # <what> <command...>
-  local code=0
-  echo "== $1"
-  shift
-  (cd / && "$@") || code=$?
-  case $code in
-    0) ;;
-    2) result=2 ;;
-    *) echo "FAIL  it ended with $code"; exit 1 ;;
-  esac
-}
-
 /usr/bin/clang -arch x86_64 -Wall -Wextra -Werror -I"$headers" "$here/probe.c" -o "$scratch/probe"
-run "From a Mac program, under Rosetta" env VK_DRIVER_FILES="$manifest" "$scratch/probe" "$loader" "$driver"
+echo "== From a Mac program, under Rosetta"
+result=0
+(cd / && env VK_DRIVER_FILES="$manifest" "$scratch/probe" "$loader" "$driver") || result=$?
+case $result in 0 | 2) ;; *) echo "FAIL  the probe ended with $result"; exit 1 ;; esac
+[ -n "$wine" ] || exit $result
 
-if [ -n "$wine" ]; then
-  x86_64-w64-mingw32-gcc -Wall -Wextra -Werror -I"$headers" "$here/probe.c" -o "$scratch/probe.exe"
-  export WINEPREFIX="$scratch/prefix" WINEDLLOVERRIDES="mscoree,mshtml=d" WINEDEBUG=-all
-  echo "== Setting up Wine"
-  limit 300 "$wine/wine64" wineboot -u > /dev/null 2>&1 || echo "note  wineboot ended with $?"
-  # The same three variables Tannin sets.
-  run "From a Windows program, through Wine" limit 120 env CX_LIBVULKAN="$loader" CX_ACTIVE_GRAPHICS_BACKEND=wined3d \
-    VK_DRIVER_FILES="$manifest" "$wine/wine64" "$scratch/probe.exe"
-  "$wine/wineserver" -k || true
+echo "== From a Windows program, through Wine"
+x86_64-w64-mingw32-gcc -Wall -Wextra -Werror -I"$headers" "$here/probe.c" -o "$scratch/probe.exe"
+export WINEPREFIX="$scratch/prefix" WINEDLLOVERRIDES="mscoree,mshtml=d"
+WINEDEBUG=-all limit 300 "$wine/wine64" wineboot -u > /dev/null 2>&1 || echo "note  wineboot ended with $?"
+code=0
+# The same three variables Tannin sets.
+(cd / && WINEDEBUG=err+vulkan CX_LIBVULKAN="$loader" CX_ACTIVE_GRAPHICS_BACKEND=wined3d VK_DRIVER_FILES="$manifest" \
+  limit 120 "$wine/wine64" "$scratch/probe.exe" 2> "$scratch/wine.log") || code=$?
+WINEDEBUG=-all "$wine/wineserver" -k || true
+grep vulkan "$scratch/wine.log" || true
+grep -qF "Using $loader" "$scratch/wine.log" || { echo "FAIL  Wine did not take this Vulkan loader"; exit 1; }
+if [ $code = 2 ]; then
+  grep -q "Failed to enumerate physical devices, res -3" "$scratch/wine.log" || { echo "FAIL  Wine stopped for another reason"; exit 1; }
+  echo "ok    Wine loaded the driver and asked it for a GPU"
 fi
+# Wine has to get exactly as far as the Mac program did.
+[ $code = "$result" ] || { echo "FAIL  the probe ended with $code in Wine and $result outside it"; exit 1; }
 exit $result

@@ -147,7 +147,13 @@ int main(int argc, char **argv) {
     /* Like Wine, this does not ask for drivers that call themselves portability drivers. */
     VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .apiVersion = VK_API_VERSION_1_3};
     VkInstanceCreateInfo info = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app};
-    TRY(vkCreateInstance(&info, NULL, &instance));
+    VkResult made = vkCreateInstance(&info, NULL, &instance);
+#ifdef _WIN32
+    /* Wine looks for GPUs while it makes the instance, so this is where having none shows up. Other faults give the
+     * same number. verify.sh reads Wine's log to tell them apart. */
+    if (made == VK_ERROR_INITIALIZATION_FAILED && !failures) { printf("none  Wine made no instance\n"); return 2; }
+#endif
+    if (made != VK_SUCCESS) { printf("FAIL  vkCreateInstance gave %d\n", made); return 1; }
     check("an instance", 1);
     LOAD(vkEnumeratePhysicalDevices) LOAD(vkGetPhysicalDeviceProperties2) LOAD(vkGetPhysicalDeviceFeatures2)
     LOAD(vkEnumerateDeviceExtensionProperties) LOAD(vkGetPhysicalDeviceQueueFamilyProperties) LOAD(vkCreateDevice)
