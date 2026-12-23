@@ -1,0 +1,33 @@
+{
+  "engine": "tannin-1123",
+  "fixes": [
+    {
+      "automaticRendererOnly": false,
+      "id": "launcher-dwrite-off",
+      "operation": {
+        "registry": {
+          "key": "HKCU\\Software\\Wine\\AppDefaults\\Launcher.exe\\DllOverrides",
+          "name": "dwrite",
+          "type": "REG_SZ",
+          "value": ""
+        }
+      }
+    }
+  ],
+  "id": "230410",
+  "requires": [],
+  "revision": 1,
+  "schema": 1,
+  "sources": [
+    {
+      "revision": "f224eb465bd09e966343715e84edc2fb2f8ebe49",
+      "url": "https://raw.githubusercontent.com/gauthierpiarrette/highball-db/f224eb465bd09e966343715e84edc2fb2f8ebe49/recipes/games/warframe.json"
+    },
+    {
+      "revision": "f224eb465bd09e966343715e84edc2fb2f8ebe49",
+      "url": "https://raw.githubusercontent.com/gauthierpiarrette/highball-db/f224eb465bd09e966343715e84edc2fb2f8ebe49/db/games/warframe.json"
+    }
+  ],
+  "title": "Warframe",
+  "unresolved": []
+}

@@ -1,0 +1,33 @@
+{
+  "engine": "tannin-1123",
+  "fixes": [
+    {
+      "automaticRendererOnly": false,
+      "id": "menu-video-off",
+      "operation": {
+        "registry": {
+          "key": "HKCU\\Software\\Wine\\AppDefaults\\VoyageSteam-Win64-Shipping.exe\\DllOverrides",
+          "name": "mfplat",
+          "type": "REG_SZ",
+          "value": ""
+        }
+      }
+    }
+  ],
+  "id": "1783560",
+  "requires": [],
+  "revision": 1,
+  "schema": 1,
+  "sources": [
+    {
+      "revision": "f224eb465bd09e966343715e84edc2fb2f8ebe49",
+      "url": "https://raw.githubusercontent.com/gauthierpiarrette/highball-db/f224eb465bd09e966343715e84edc2fb2f8ebe49/recipes/games/the-last-caretaker.json"
+    },
+    {
+      "revision": "f224eb465bd09e966343715e84edc2fb2f8ebe49",
+      "url": "https://raw.githubusercontent.com/gauthierpiarrette/highball-db/f224eb465bd09e966343715e84edc2fb2f8ebe49/db/games/the-last-caretaker.json"
+    }
+  ],
+  "title": "The Last Caretaker",
+  "unresolved": []
+}

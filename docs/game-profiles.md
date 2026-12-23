@@ -4,6 +4,8 @@ Tannin reads the catalog in `Sources/TanninCore/Resources/Profiles`. Each game h
 
 Red Dead Redemption 2 (1174180) is the first bundled game. Its editable recipe and original Highball documents are in `profile-drafts/1174180`. Make changes in a draft, check first Play and relaunch from Steam, then promote the exact revision you tested.
 
+Drafts for more games wait in `profile-drafts` until someone has played them. [Its README](../profile-drafts/README.md) lists the source of each fix and what to check.
+
 ## Start with a published recipe
 
 From a local checkout, build the CLI with `swift build --product tannin`. The copy in a packaged app is `Tannin.app/Contents/Helpers/tannin`. Both use the same commands. Run the following in a development directory. Substitute the game’s own Steam ID and recipe URL when adding another title.
