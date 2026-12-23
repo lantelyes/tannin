@@ -38,6 +38,8 @@ for library in "$loader" "$driver"; do
   echo "ok    $name is x86_64, signed, for macOS $minimum, and needs only macOS"
 done
 
+limit() { perl -e 'alarm shift; exec @ARGV or die' "$@"; } # <seconds> <command...>
+
 result=0
 run() { # <what> <command...>
   local code=0
@@ -57,9 +59,10 @@ run "From a Mac program, under Rosetta" env VK_DRIVER_FILES="$manifest" "$scratc
 if [ -n "$wine" ]; then
   x86_64-w64-mingw32-gcc -Wall -Wextra -Werror -I"$headers" "$here/probe.c" -o "$scratch/probe.exe"
   export WINEPREFIX="$scratch/prefix" WINEDLLOVERRIDES="mscoree,mshtml=d" WINEDEBUG=-all
-  "$wine/wineboot" -u > /dev/null 2>&1 || "$wine/wine64" wineboot -u > /dev/null 2>&1
+  echo "== Setting up Wine"
+  limit 300 "$wine/wine64" wineboot -u > /dev/null 2>&1 || echo "note  wineboot ended with $?"
   # The same three variables Tannin sets.
-  run "From a Windows program, through Wine" env CX_LIBVULKAN="$loader" CX_ACTIVE_GRAPHICS_BACKEND=wined3d \
+  run "From a Windows program, through Wine" limit 120 env CX_LIBVULKAN="$loader" CX_ACTIVE_GRAPHICS_BACKEND=wined3d \
     VK_DRIVER_FILES="$manifest" "$wine/wine64" "$scratch/probe.exe"
   "$wine/wineserver" -k || true
 fi

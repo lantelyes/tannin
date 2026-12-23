@@ -131,7 +131,7 @@ cp -L "$work/loader-build/loader/libvulkan.1.dylib" "$package/lib/"
 cp "$work/mesa/docs/license.rst" "$work/mesa/licenses/MIT" "$package/share/licenses/mesa/"
 cp "$work/loader/LICENSE.txt" "$package/share/licenses/vulkan-loader/"
 # Mesa's own manifest, for its Vulkan version, with a path that holds wherever the folder is put.
-python3 - "$work/driver-build/src/kosmickrisp/vulkan/kosmickrisp_mesa_icd.json" \
+python3 - "$work/driver-build/src/kosmickrisp/vulkan/kosmickrisp_mesa_icd.x86_64.json" \
   "$package/share/vulkan/icd.d/kosmickrisp_icd.json" <<'EOF'
 import json, sys
 manifest = json.load(open(sys.argv[1]))

@@ -32,11 +32,20 @@ jobs:
         with:
           name: kosmickrisp-x86_64
           path: ${{ runner.temp }}/out
+      - name: Get the Wine that Tannin installs
+        run: |
+          # The same download and hash as Tannin's own setup.
+          pin="$(sed -n '/let engine1123 = Pin(/,/^    )/p' Sources/TanninCore/Pins.swift)"
+          url="$(sed -n 's/.*urls: \["\([^"]*\)".*/\1/p' <<< "$pin")"
+          sha="$(sed -n 's/.*sha256: "\([^"]*\)".*/\1/p' <<< "$pin")"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/wine.tar.gz" "$url"
+          echo "$sha  $RUNNER_TEMP/wine.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/wine.tar.gz" -C "$RUNNER_TEMP"
       - name: Check it
         run: |
           code=0
           Tools/kosmickrisp/verify.sh "$RUNNER_TEMP/out/kosmickrisp-x86_64.tar.xz" \
-            "$RUNNER_TEMP/kosmickrisp/headers-installed/include" || code=$?
+            "$RUNNER_TEMP/kosmickrisp/headers-installed/include" "$RUNNER_TEMP/Libraries/Wine/bin" || code=$?
           if [ $code = 2 ]; then
             echo "::warning::This runner has no GPU that KosmicKrisp can use, so nothing was drawn."
             exit 0
