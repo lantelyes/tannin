@@ -1,0 +1,33 @@
+{
+  "engine": "tannin-1123",
+  "fixes": [
+    {
+      "automaticRendererOnly": false,
+      "id": "emulate-display-mode",
+      "operation": {
+        "registry": {
+          "key": "HKCU\\Software\\Wine\\AppDefaults\\FiveNightsatFreddys.exe\\X11 Driver",
+          "name": "EmulateModeset",
+          "type": "REG_SZ",
+          "value": "y"
+        }
+      }
+    }
+  ],
+  "id": "319510",
+  "requires": [],
+  "revision": 1,
+  "schema": 1,
+  "sources": [
+    {
+      "revision": "f224eb465bd09e966343715e84edc2fb2f8ebe49",
+      "url": "https://raw.githubusercontent.com/gauthierpiarrette/highball-db/f224eb465bd09e966343715e84edc2fb2f8ebe49/recipes/games/five-nights-at-freddys.json"
+    },
+    {
+      "revision": "f224eb465bd09e966343715e84edc2fb2f8ebe49",
+      "url": "https://raw.githubusercontent.com/gauthierpiarrette/highball-db/f224eb465bd09e966343715e84edc2fb2f8ebe49/db/games/five-nights-at-freddys.json"
+    }
+  ],
+  "title": "Five Nights at Freddy's",
+  "unresolved": []
+}

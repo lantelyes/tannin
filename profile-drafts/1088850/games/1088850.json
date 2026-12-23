@@ -1,0 +1,33 @@
+{
+  "engine": "tannin-1123",
+  "fixes": [
+    {
+      "automaticRendererOnly": false,
+      "id": "amd-driver-check-off",
+      "operation": {
+        "registry": {
+          "key": "HKCU\\Software\\Wine\\AppDefaults\\gotg.exe\\DllOverrides",
+          "name": "amd_ags_x64",
+          "type": "REG_SZ",
+          "value": ""
+        }
+      }
+    }
+  ],
+  "id": "1088850",
+  "requires": [],
+  "revision": 1,
+  "schema": 1,
+  "sources": [
+    {
+      "revision": "f224eb465bd09e966343715e84edc2fb2f8ebe49",
+      "url": "https://raw.githubusercontent.com/gauthierpiarrette/highball-db/f224eb465bd09e966343715e84edc2fb2f8ebe49/recipes/games/marvels-guardians-of-the-galaxy.json"
+    },
+    {
+      "revision": "f224eb465bd09e966343715e84edc2fb2f8ebe49",
+      "url": "https://raw.githubusercontent.com/gauthierpiarrette/highball-db/f224eb465bd09e966343715e84edc2fb2f8ebe49/db/games/marvels-guardians-of-the-galaxy.json"
+    }
+  ],
+  "title": "Marvel's Guardians of the Galaxy",
+  "unresolved": []
+}
