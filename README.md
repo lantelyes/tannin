@@ -32,7 +32,7 @@
 Use an Apple silicon Mac running macOS 26 or later. Put Steam for Mac in Applications and sign in once. Allow about 2 GB of free space before installing games.
 
 1. **Open Tannin.** Unzip the [download](https://github.com/lantelyes/tannin/releases), drag Tannin to Applications and open it. This build is signed locally and isn’t notarized. If macOS blocks it and you trust the download, choose **System Settings → Privacy & Security → Open Anyway**.
-2. **Enable Steam Play.** Click **Set Up Tannin** to download about 650 MB. Review the changes and choose **Enable & Restart Steam**. Tannin adds a file to Steam and re-signs the app. Steam quits and reopens.
+2. **Enable Steam Play.** Click **Set Up Tannin** to download about 660 MB. Review the changes and choose **Enable & Restart Steam**. Tannin adds a file to Steam and re-signs the app. Steam quits and reopens.
 3. **Pick a game.** Choose **Install in Steam** if needed. If you see **Set Up Game**, click it to set up the Wine version that game needs. Your other games keep their Wine versions. Press **Play** in Tannin or Steam.
 
 <details>
@@ -175,8 +175,8 @@ GitHub runs tests on each pull request and push to `main`. The maintainer signs 
 
 | Component | Source | How Tannin gets it |
 |---|---|---|
-| Steam add-on and Steam bridge | [NotProton](https://github.com/NotProtonNot/NotProton) 1.3.0 | Downloaded, SHA-256 pinned |
-| Wine | [winecx-gptk](https://github.com/dappermint/winecx-gptk) 4.9.0 (Wine 11.23, CrossOver 26.3 sources) | Downloaded, SHA-256 pinned |
+| Steam add-on and Steam bridge | [NotProton](https://github.com/NotProtonNot/NotProton) 1.3.2 | Downloaded, SHA-256 pinned |
+| Wine | [winecx-gptk](https://github.com/dappermint/winecx-gptk) 4.9.1 (Wine 11.23, CrossOver 26.3 sources) | Downloaded, SHA-256 pinned |
 | Earlier Wine versions (optional) | winecx-gptk [4.8.11](https://github.com/frankea/winecx-gptk) (Wine 11.19) and [4.7.4](https://github.com/dappermint/winecx-gptk) (Wine 11.17) | Downloaded when you install one, SHA-256 pinned |
 | D3DMetal (optional) | Apple Game Porting Toolkit 4 | You download it from Apple. Tannin verifies Apple's signature and copies D3DMetal |
 | DXMT 0.80, DXVK 1.10.3 | [DXMT](https://github.com/3Shain/dxmt), [DXVK](https://github.com/doitsujin/dxvk) | Included in the Wine download |

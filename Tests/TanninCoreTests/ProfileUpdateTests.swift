@@ -133,7 +133,8 @@ import Testing
     let helper = tool.directory.appending(path: "tannin")
     let digest = try Hashing.sha256(of: helper)
     let marker = tool.directory.appending(path: "tannin-profile-version")
-    for stamp in ["\(digest)\nold-game-fingerprint\n", "\(ProfileSteamTool.stockDigest)\n\(digest)\nold-game-fingerprint\n"] {
+    for stamp in ["\(digest)\nold-game-fingerprint\n", "\(ProfileSteamTool.stockDigest)\n\(digest)\nold-game-fingerprint\n",
+                  "\(ProfileSteamTool.earlierStockDigests[0])\n\(digest)\nold-game-fingerprint\n"] {
       try ProfileAuthoring.write(Data(stamp.utf8), to: marker)
       #expect(tool.installedDriverIsUsable)
     }
