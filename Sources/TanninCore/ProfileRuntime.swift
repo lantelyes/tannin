@@ -50,7 +50,7 @@ public enum ProfileRuntime {
     }
     let explicit =
       environment["NOTPROTON_ENV_TANNIN_LAYER"].map { !$0.isEmpty } == true
-      || EngineSpec.all.contains { environment[$0.dxvkPlugin] == "1" }
+      || EngineSpec.all.contains { environment[$0.dxvkPlugin] == "1" || environment[$0.kosmicKrispPlugin] == "1" }
       || environment["NOTPROTON_RUNNER_VARIANT"].map { !$0.isEmpty && !variants.contains($0) }
         == true
       || userAPI

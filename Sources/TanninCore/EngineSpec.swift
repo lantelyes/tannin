@@ -29,6 +29,8 @@ public struct EngineSpec: Sendable, Hashable, Identifiable {
     public var plainVariant: String { "tannin-plain\(layerSuffix)" }
     public var dxvkPlugin: String { "NOTPROTON_TANNIN_DXVK\(layerSuffix.uppercased().replacingOccurrences(of: "-", with: "_"))" }
 
+    public var kosmicKrispPlugin: String { dxvkPlugin.replacingOccurrences(of: "DXVK", with: "KOSMICKRISP") }
+
     public static let wine1123 = EngineSpec(
         version: "4.9.1", wine: "11.23", pin: Pins.engine1123, build: "tannin-1123",
         toolName: "notproton-tannin-1123", layerSuffix: "-1123", note: "The latest version tested with Tannin.",

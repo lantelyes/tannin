@@ -30,7 +30,7 @@ public struct RendererInventory: Sendable {
             if let profile = profiles[game.appID], profile != .off, profile != .ready { continue }
             let chosen = game.settings.layer
             if chosen == .automatic, game.is32Bit == nil || requestsVulkan(game) { continue }
-            if game.is32Bit == true, chosen == .d3dMetal || chosen == .dxvk { continue }
+            if game.is32Bit == true, [.d3dMetal, .dxvk, .kosmicKrisp].contains(chosen) { continue }
             let last = usage[game.appID]
             func route(_ hasToolkit: Bool) -> GraphicsLayer? {
                 GraphicsLayer.drawing(chosen: chosen, is32Bit: game.is32Bit, toolkitAdded: hasToolkit, lastRan: last)

@@ -23,6 +23,12 @@ and checks the downloads against pinned SHA-256 hashes.
   SDL2 (https://www.libsdl.org), zlib license.
   Tannin changes none of them. It marks DXMT's three files so that Wine loads them from its own folders.
 
+- KosmicKrisp, when the user installs it: Mesa's Vulkan driver (https://www.mesa3d.org), MIT, with
+  SPIRV-Tools and the Khronos Vulkan-Loader, both Apache-2.0. The x86_64 build comes from
+  https://github.com/mkloubert/windoof-wine and carries a Mesa patch by Nilton Perim Neto from
+  https://github.com/dappermint/winecx-gptk. License texts are in the download.
+  It comes with DXVK 3.1.1 (https://github.com/doitsujin/dxvk), zlib license.
+
 - Steam client files, from Valve's own download servers. Copyright Valve Corporation.
 
 - Seven game covers, shown across the top of the setup window: Metro Exodus, Fallout 4,

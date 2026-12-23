@@ -14,12 +14,14 @@ public struct TanninStatus: Sendable, Equatable {
     public var engineWine: String
     public var d3dMetalVersion: String?
     public var bridgeVersion: String
+    public var kosmicKrisp: KosmicKrispState
     /// Problems with the runner, in plain words. Empty when it is complete.
     public var runnerProblems: [String]
 
     public init(steamInstalled: Bool, steamPlay: SteamAddon.State, steamBuild: String?, steamRunning: Bool,
                 steamIsValveSigned: Bool, addonLoaded: Bool?, updateFreeze: Bool, engineInstalled: Bool,
-                engineWine: String, d3dMetalVersion: String?, bridgeVersion: String, runnerProblems: [String]) {
+                engineWine: String, d3dMetalVersion: String?, bridgeVersion: String, runnerProblems: [String],
+                kosmicKrisp: KosmicKrispState = .notAdded) {
         self.steamInstalled = steamInstalled
         self.steamPlay = steamPlay
         self.steamBuild = steamBuild
@@ -32,6 +34,7 @@ public struct TanninStatus: Sendable, Equatable {
         self.d3dMetalVersion = d3dMetalVersion
         self.bridgeVersion = bridgeVersion
         self.runnerProblems = runnerProblems
+        self.kosmicKrisp = kosmicKrisp
     }
 
     /// "Wine 11.19, D3DMetal 4.0b3", or with DXMT when Apple's toolkit has not been added.
@@ -68,6 +71,10 @@ public struct TanninStatus: Sendable, Equatable {
     }
 }
 
+public enum KosmicKrispState: Sendable, Equatable {
+    case notAdded, updateAvailable, added
+}
+
 public struct StatusReader: Sendable {
     public let paths: Paths
 
@@ -79,6 +86,7 @@ public struct StatusReader: Sendable {
         let main = EngineStore(paths: paths).main()
         let engine = Engine(paths: paths, spec: main)
         let runnerChecks = Runner(paths: paths, spec: main).verify()
+        let kosmicKrisp = KosmicKrisp(paths: paths)
         let problems = runnerChecks
             .filter { $0.state == .broken && $0.name != "D3DMetal" }
             .map { "\($0.name): \($0.detail)" }
@@ -94,7 +102,8 @@ public struct StatusReader: Sendable {
             engineWine: main.wine,
             d3dMetalVersion: D3DMetalLink(paths: paths, spec: main).linkedVersion(),
             bridgeVersion: NotProtonKit(paths: paths).version,
-            runnerProblems: engine.isInstalled ? problems : []
+            runnerProblems: engine.isInstalled ? problems : [],
+            kosmicKrisp: !kosmicKrisp.isInstalled ? .notAdded : kosmicKrisp.isCurrent ? .added : .updateAvailable
         )
     }
 }

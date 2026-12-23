@@ -8,6 +8,8 @@ import Foundation
 /// (Found with LEGO Builder's Journey and Just Cause 2 on 2026-11-18; see FINDINGS.md.)
 public enum LayerUsage: String, Sendable, Equatable {
     case d3dMetal, dxmt, dxvk
+    /// DXVK with KosmicKrisp under it in place of MoltenVK.
+    case kosmicKrisp
     /// Wine's own layer, which is what Direct3D 9 and older get.
     case wineOwn
 
@@ -16,9 +18,13 @@ public enum LayerUsage: String, Sendable, Equatable {
         case .d3dMetal: "D3DMetal"
         case .dxmt: "DXMT"
         case .dxvk: "DXVK"
+        case .kosmicKrisp: "KosmicKrisp"
         case .wineOwn: "WineD3D"
         }
     }
+
+    /// The name the driver gives itself.
+    private static let kosmicKrispDriver = "KosmicKrisp"
 
     /// Reads it from the text of a game's Wine log. `d3dMetalPossible` says whether D3DMetal could have been
     /// what answered: a 64-bit game on a runner that has it.
@@ -27,19 +33,23 @@ public enum LayerUsage: String, Sendable, Equatable {
         // before printing its version. Count only a banner belonging to the launched program.
         let clientPrefix = "info:  Game: "
         if wineLog.contains(clientPrefix) {
-            var matchesGame = false
+            var matchesGame = false, foundDXVK = false
             for line in wineLog.split(whereSeparator: \.isNewline) {
                 if line.hasPrefix(clientPrefix) {
                     let client = line.dropFirst(clientPrefix.count).trimmingCharacters(in: .whitespaces)
                     matchesGame = launchedExecutable.map { client.caseInsensitiveCompare($0) == .orderedSame } ?? false
                 } else if matchesGame, line.hasPrefix("info:  DXVK: v") {
-                    return .dxvk
+                    foundDXVK = true
+                } else if matchesGame, foundDXVK, line.contains(kosmicKrispDriver) {
+                    // DXVK lists the graphics driver it found a little after its version.
+                    return .kosmicKrisp
                 }
             }
+            if foundDXVK { return .dxvk }
             // Other unqualified renderer messages in a mixed-process log are ambiguous too.
             return nil
         }
-        if wineLog.contains("info:  DXVK: v") { return .dxvk }
+        if wineLog.contains("info:  DXVK: v") { return wineLog.contains(kosmicKrispDriver) ? .kosmicKrisp : .dxvk }
         // DXMT's own start-up lines. DXVK's carry a function name in front, so they do not match.
         if wineLog.contains("\ninfo:  Using feature level D3D_FEATURE_LEVEL") || wineLog.contains("\ninfo:  Maximum supported feature level:") {
             return .dxmt

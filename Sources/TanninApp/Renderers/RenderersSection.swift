@@ -16,6 +16,8 @@ struct RenderersSection: View {
                 included("DXMT \(LayerStore.dxmtVersion)", "Direct3D 10 and 11 · 32-bit and 64-bit", .dxmt, inventory)
                 Divider()
                 included("DXVK \(LayerStore.dxvkVersion)", "Direct3D 11 through Vulkan · 64-bit", .dxvk, inventory)
+                Divider()
+                kosmicKrisp(inventory)
             }
             if hasEngine {
                 Text("Counts use saved settings and exclude games waiting for setup.")
@@ -60,6 +62,27 @@ struct RenderersSection: View {
             } else if hasEngine {
                 Button("Add…") { model.showD3DMetalSheet() }
                     .disabled(!model.canChooseD3DMetal)
+            } else {
+                Text("Requires Wine").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func kosmicKrisp(_ inventory: RendererInventory) -> some View {
+        ComponentRow(kind: .renderer, title: "KosmicKrisp", installed: model.kosmicKrispIsAdded) {
+            if model.kosmicKrispIsAdded {
+                Text("Direct3D 9 to 11 and Vulkan · 64-bit · Experimental · \(inventory.counts[.kosmicKrisp, default: 0].gamesPhrase)")
+            } else {
+                Text("Newer Vulkan driver with DXVK \(KosmicKrisp.dxvkVersion) · Experimental · 64-bit · \(KosmicKrisp.downloadBytes.megabytes) to download")
+            }
+        } controls: {
+            if model.kosmicKrispIsAdded {
+                if model.status?.kosmicKrisp == .updateAvailable {
+                    Button("Update") { Task { await model.addKosmicKrisp() } }.disabled(model.isBusy)
+                }
+                Button("Remove") { Task { await model.removeKosmicKrisp() } }.disabled(model.isBusy)
+            } else if hasEngine {
+                Button("Install") { Task { await model.addKosmicKrisp() } }.disabled(model.isBusy)
             } else {
                 Text("Requires Wine").foregroundStyle(.secondary)
             }

@@ -159,6 +159,8 @@ struct Fixture {
             ("wine-review-blocked", wineReview([rdr2], blocked: true)),
             ("wine-review-empty", wineReview([])),
             ("renderers", Fixture(status: ready, library: threeGames, selection: .renderers, layerUsage: threeGamesUsage, engines: oneEngineThreeGames)),
+            ("renderers-kosmickrisp", Fixture(status: status(kosmicKrisp: .added), library: threeGames, selection: .renderers,
+                                              layerUsage: threeGamesUsage, engines: oneEngineThreeGames)),
             ("renderers-no-d3dmetal", Fixture(status: noToolkit, library: threeGames, selection: .renderers, layerUsage: threeGamesUsage,
                                               engines: oneEngineThreeGames)),
             ("renderers-downloading", Fixture(status: ready, library: library, selection: .renderers, engineProgress: downloading)),
@@ -321,11 +323,13 @@ struct Fixture {
 
     private static func status(steamPlay: SteamAddon.State = .on, addonLoaded: Bool? = true, d3dMetal: String? = "4.0b3",
                                engineInstalled: Bool = true, steamBuild: String = Pins.steamTriedBuild,
-                               engine: EngineSpec = .forSetup, bridge: String = Pins.notProtonVersion) -> TanninStatus {
+                               engine: EngineSpec = .forSetup, bridge: String = Pins.notProtonVersion,
+                               kosmicKrisp: KosmicKrispState = .notAdded) -> TanninStatus {
         TanninStatus(
             steamInstalled: true, steamPlay: steamPlay, steamBuild: steamBuild, steamRunning: false,
             steamIsValveSigned: steamPlay == .off, addonLoaded: addonLoaded, updateFreeze: steamPlay != .off, engineInstalled: engineInstalled,
-            engineWine: engine.wine, d3dMetalVersion: d3dMetal, bridgeVersion: bridge, runnerProblems: []
+            engineWine: engine.wine, d3dMetalVersion: d3dMetal, bridgeVersion: bridge, runnerProblems: [],
+            kosmicKrisp: kosmicKrisp
         )
     }
 

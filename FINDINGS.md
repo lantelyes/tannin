@@ -906,3 +906,22 @@ Starting Story reached Chapter 1, Colter. Riding forward advanced the tutorial t
 Dutch’s speed. After quitting to desktop from the pause menu and pressing Play in Steam
 again, the same recipe reached controllable riding on a second launch. The game used its
 own graphics defaults. This check covers the opening Story mission on this M2 Max.
+
+## December 23, 2026: KosmicKrisp as an optional renderer
+
+Checked from files:
+
+- `win32u.so` in winecx-gptk 4.7.4, 4.8.11, 4.9.0 and 4.9.1 has CrossOver’s `CX_LIBVULKAN` hook. winecx-gptk
+  documents that it only applies while `CX_ACTIVE_GRAPHICS_BACKEND` is `wined3d`.
+- The descriptor readers of NotProton 1.3.0 and 1.3.2 both accept the plugin Tannin writes, spaces in the path included, and none
+  of the three variables is one their launch scripts reserve.
+- DXVK 3.1.1 has no `DXVK_FRAME_RATE` any more. The cap goes in `DXVK_CONFIG` as `dxvk.maxFrameRate`.
+- KosmicKrisp has no transform feedback, so Direct3D 10 and 11 stream output won’t work on it.
+- winecx-gptk’s tests on an A18 Pro ran Hades (Direct3D 11 and Vulkan), Portal and Sonic Adventure DX on this
+  driver patch and DXVK version. Its build of the driver is not the one pinned here.
+
+Run on the Mac on December 22: Tannin installed it, and Shift At Midnight (64-bit) reached its main menu with the
+KosmicKrisp driver loaded, going by its logs. Tannin refused to remove it while that game was set to it.
+
+**Not done yet:** a look at the picture, and play past the menu; Red Dead Redemption 2 on KosmicKrisp; 32-bit games,
+since NotProton 1.3.0 only copies DLLs into `system32`. NotProton 1.3.2 adds `stage32` for `syswow64`.
