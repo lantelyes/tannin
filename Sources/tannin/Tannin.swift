@@ -210,7 +210,7 @@ struct GameCommand: ParsableCommand {
         @Argument(help: "The game's Steam app ID.")
         var appID: String
 
-        @Option(name: [.customLong("renderer"), .customLong("layer")], help: "Renderer: automatic, d3dmetal, dxmt or dxvk.") var layer: String?
+        @Option(name: [.customLong("renderer"), .customLong("layer")], help: "Renderer: automatic, d3dmetal, dxmt, dxvk or kosmickrisp.") var layer: String?
         @Option(name: .long, help: "Ray tracing (D3DMetal): on or off.") var dxr: String?
         @Option(name: .long, help: "MetalFX upscaling (D3DMetal): on or off.") var metalfx: String?
         @Option(name: .long, help: "Metal 4 renderer (D3DMetal): on or off.") var metal4: String?
@@ -232,8 +232,12 @@ struct GameCommand: ParsableCommand {
             let existing = config.launchOptions(appID: appID) ?? ""
             var settings = reset ? GameSettings() : GameSettings(parsing: existing)
             if let layer {
-                let names: [String: GraphicsLayer] = ["automatic": .automatic, "d3dmetal": .d3dMetal, "dxmt": .dxmt, "dxvk": .dxvk]
-                guard let chosen = names[layer.lowercased()] else { throw ValidationError("--renderer takes automatic, d3dmetal, dxmt or dxvk.") }
+                let names: [String: GraphicsLayer] = ["automatic": .automatic, "d3dmetal": .d3dMetal, "dxmt": .dxmt, "dxvk": .dxvk,
+                                                      "kosmickrisp": .kosmicKrisp]
+                guard let chosen = names[layer.lowercased()] else { throw ValidationError("--renderer takes automatic, d3dmetal, dxmt, dxvk or kosmickrisp.") }
+                guard chosen != .kosmicKrisp || KosmicKrisp().isInstalled else {
+                    throw ValidationError("KosmicKrisp isn’t installed. Run: tannin renderers kosmickrisp add")
+                }
                 settings.layer = chosen
             }
             if let value = try toggle(dxr, "dxr") { settings.rayTracing = value }
@@ -385,8 +389,8 @@ struct UpkeepCommand: ParsableCommand {
 struct RenderersCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "renderers",
-        abstract: "The renderers a game can be given: D3DMetal, DXMT, DXVK.",
-        subcommands: [Status.self, Prepare.self],
+        abstract: "The renderers a game can be given: D3DMetal, DXMT, DXVK, KosmicKrisp.",
+        subcommands: [Status.self, Prepare.self, KosmicKrispCommand.self],
         aliases: ["layers"]
     )
 
@@ -399,7 +403,25 @@ struct RenderersCommand: ParsableCommand {
             print("D3DMetal:  \(D3DMetalLink(spec: spec).linkedVersion().map { "\($0), in the runner" } ?? "not added")")
             print("DXMT:      \(LayerStore.dxmtVersion), runner 64-bit: \(layers.runnerHasDXMT(runner, arch: "x86_64") ? "yes" : "no"), 32-bit: \(layers.runnerHasDXMT(runner, arch: "i386") ? "yes" : "no")")
             print("DXVK:      \(LayerStore.dxvkVersion)")
+            let kosmicKrisp = KosmicKrisp()
+            print("KosmicKrisp: \(!kosmicKrisp.isInstalled ? "not added" : kosmicKrisp.isCurrent ? "\(KosmicKrisp.driverVersion), with DXVK \(KosmicKrisp.dxvkVersion)" : "an earlier version")")
             print("Per game:  \(layers.isPrepared ? "ready (\(layers.root.path))" : "not prepared")")
+        }
+    }
+
+    struct KosmicKrispCommand: ParsableCommand {
+        enum Action: String, ExpressibleByArgument { case add, remove }
+        static let configuration = CommandConfiguration(
+            commandName: "kosmickrisp",
+            abstract: "Add or remove KosmicKrisp, an experimental Vulkan driver, with the DXVK that runs on it. Doesn't touch Steam.")
+        @Argument(help: "add or remove.") var action: Action
+
+        func run() throws {
+            switch action {
+            case .add: try KosmicKrisp().install()
+            case .remove: try KosmicKrisp().remove()
+            }
+            Status().run()
         }
     }
 

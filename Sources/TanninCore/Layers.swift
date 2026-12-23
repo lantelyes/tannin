@@ -11,6 +11,9 @@ public enum GraphicsLayer: String, Sendable, CaseIterable, Identifiable {
     case dxmt
     /// Direct3D 11 through Vulkan (MoltenVK). Comes with the Wine engine. 64-bit games only.
     case dxvk
+    /// Direct3D 9 to 11 through a newer DXVK, and a game's own Vulkan, on Mesa's KosmicKrisp driver instead of
+    /// MoltenVK. An optional download. 64-bit games only.
+    case kosmicKrisp
 
     public var id: String { rawValue }
 
@@ -20,6 +23,7 @@ public enum GraphicsLayer: String, Sendable, CaseIterable, Identifiable {
         case .d3dMetal: "D3DMetal"
         case .dxmt: "DXMT"
         case .dxvk: "DXVK"
+        case .kosmicKrisp: "KosmicKrisp"
         }
     }
 
@@ -30,15 +34,17 @@ public enum GraphicsLayer: String, Sendable, CaseIterable, Identifiable {
         case .d3dMetal: "Direct3D 11 and 12"
         case .dxmt: "Direct3D 10 and 11"
         case .dxvk: "Direct3D 11, through Vulkan"
+        case .kosmicKrisp: "Direct3D 9 to 11 and Vulkan. Experimental"
         }
     }
 
-    /// The layers a game can be given by name. D3DMetal and DXVK have no 32-bit half on this engine.
-    public func isOffered(is32Bit: Bool, toolkitAdded: Bool) -> Bool {
+    /// The layers a game can be given by name. D3DMetal, DXVK and KosmicKrisp have no 32-bit half here.
+    public func isOffered(is32Bit: Bool, toolkitAdded: Bool, kosmicKrispAdded: Bool = false) -> Bool {
         switch self {
         case .automatic, .dxmt: true
         case .d3dMetal: !is32Bit && toolkitAdded
         case .dxvk: !is32Bit
+        case .kosmicKrisp: !is32Bit && kosmicKrispAdded
         }
     }
 
@@ -218,8 +224,17 @@ public struct LayerStore: Sendable {
             + Self.wineFiles.map { plainTree.appending(path: "x86_64-windows/\($0)") }
             + Self.dxvkFiles.map { dxvkStage.appending(path: $0) }
             + [variantsFile, pluginsFile]
-        return files.allSatisfy { fm.fileExists(atPath: $0.path) }
+        return files.allSatisfy { fm.fileExists(atPath: $0.path) } && listsKosmicKrisp == KosmicKrisp(paths: paths).isInstalled
     }
+
+    /// Whether the launch script is told about KosmicKrisp.
+    private var listsKosmicKrisp: Bool {
+        (try? String(contentsOf: pluginsFile, encoding: .utf8))?.contains("[\(spec.kosmicKrispPlugin)]") == true
+    }
+
+    /// Writes the plugin descriptor again, after KosmicKrisp has come or gone. The layer files themselves do not
+    /// change, so the launch script can go on using its copies of the runner.
+    func writePlugins() throws { try write(pluginsText, to: pluginsFile) }
 
     /// Builds the layer files from the installed engine and writes the descriptors. Safe to run again.
     ///
@@ -295,6 +310,24 @@ public struct LayerStore: Sendable {
         label = DXVK (Tannin, Wine \(spec.wine))
         stage = \(dxvkStage.path)
         overrides = d3d11,d3d10core=n,b
+        tools = \(spec.toolName)
+
+        """ + (KosmicKrisp(paths: paths).isInstalled ? kosmicKrispText : "")
+    }
+
+    /// See `KosmicKrisp` for what the variables do. `requires` has the script skip all of it if the driver is gone.
+    private var kosmicKrispText: String {
+        let root = KosmicKrisp(paths: paths).root
+        return """
+
+        [\(spec.kosmicKrispPlugin)]
+        label = KosmicKrisp (Tannin, Wine \(spec.wine))
+        requires = \(root.appending(path: KosmicKrisp.manifestPath).path)
+        stage = \(root.appending(path: "dxvk").path)
+        overrides = d3d9,d3d10core,d3d11,dxgi=n,b
+        env = CX_LIBVULKAN=\(root.appending(path: KosmicKrisp.loaderPath).path)
+        env = CX_ACTIVE_GRAPHICS_BACKEND=wined3d
+        env = VK_DRIVER_FILES=\(root.appending(path: KosmicKrisp.manifestPath).path)
         tools = \(spec.toolName)
 
         """
