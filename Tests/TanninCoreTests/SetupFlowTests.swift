@@ -11,7 +11,7 @@ import Testing
         let work = Setup.work(.init(step: .engine, download: progress))
         #expect(work.downloadStep == 1)
         let fraction = try #require(work.downloadFraction)
-        #expect((0.65...0.66).contains(fraction))
+        #expect(fraction == 312_000_000 / Double(try #require(pin.size)))
         let valve = DownloadProgress(name: Pins.valveLinux.name, received: 1_000_000, total: Pins.valveLinux.size, isVerifying: false)
         let second = Setup.work(.init(step: .bridge, download: valve))
         #expect(second.downloadStep == 2)
