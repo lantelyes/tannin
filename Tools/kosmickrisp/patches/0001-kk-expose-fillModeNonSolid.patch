@@ -1,0 +1,122 @@
+From 1f168c8384ced826734e0569f18539d98643f091 Mon Sep 17 00:00:00 2001
+From: Nilton Perim Neto <niltonperimneto@gmail.com>
+Date: Tue, 29 Sep 2026 01:24:42 -0300
+Subject: [PATCH] kk: expose fillModeNonSolid through Metal's triangle fill
+ mode
+
+Metal has filled and wireframe triangles, so VK_POLYGON_MODE_LINE maps
+to setTriangleFillMode:MTLTriangleFillModeLines. There is no point fill
+mode, so VK_POLYGON_MODE_POINT is drawn as wireframe as well; this is a
+partial implementation of the feature. Emulated geometry and
+tessellation stages rasterize already expanded triangles, so the mode
+applies to the primitives reaching the rasterizer.
+
+DXVK 3.x requires fillModeNonSolid before it will create an adapter.
+
+Signed-off-by: Nilton Perim Neto <niltonperimneto@gmail.com>
+[Tannin: rediffed on Mesa 681b4df so that it applies without fuzz. No other change.]
+---
+diff --git a/src/kosmickrisp/bridge/mtl_encoder.h b/src/kosmickrisp/bridge/mtl_encoder.h
+index 9d215bc6..28b7de86 100644
+--- a/src/kosmickrisp/bridge/mtl_encoder.h
++++ b/src/kosmickrisp/bridge/mtl_encoder.h
+@@ -107,6 +107,9 @@ void mtl_set_front_face_winding(mtl_render_encoder *encoder,
+ 
+ void mtl_set_cull_mode(mtl_render_encoder *encoder, enum mtl_cull_mode mode);
+ 
++void mtl_set_triangle_fill_mode(mtl_render_encoder *encoder,
++                                enum mtl_triangle_fill_mode mode);
++
+ void mtl_set_visibility_result_mode(mtl_render_encoder *encoder,
+                                     enum mtl_visibility_result_mode mode,
+                                     size_t offset);
+diff --git a/src/kosmickrisp/bridge/mtl_encoder.m b/src/kosmickrisp/bridge/mtl_encoder.m
+index 82a51084..71cb65eb 100644
+--- a/src/kosmickrisp/bridge/mtl_encoder.m
++++ b/src/kosmickrisp/bridge/mtl_encoder.m
+@@ -383,6 +383,16 @@ mtl_set_cull_mode(mtl_render_encoder *encoder, enum mtl_cull_mode mode)
+    }
+ }
+ 
++void
++mtl_set_triangle_fill_mode(mtl_render_encoder *encoder,
++                           enum mtl_triangle_fill_mode mode)
++{
++   @autoreleasepool {
++      id<MTL4RenderCommandEncoder> enc = (id<MTL4RenderCommandEncoder>)encoder;
++      [enc setTriangleFillMode:(MTLTriangleFillMode)mode];
++   }
++}
++
+ void
+ mtl_set_visibility_result_mode(mtl_render_encoder *encoder,
+                                enum mtl_visibility_result_mode mode,
+diff --git a/src/kosmickrisp/bridge/mtl_types.h b/src/kosmickrisp/bridge/mtl_types.h
+index 5501e3d1..d9a23fd5 100644
+--- a/src/kosmickrisp/bridge/mtl_types.h
++++ b/src/kosmickrisp/bridge/mtl_types.h
+@@ -241,6 +241,11 @@ enum mtl_visibility_options {
+    MTL_VISIBILITY_OPTION_RESOURCE_ALIAS = 1 << 1,
+ };
+ 
++enum mtl_triangle_fill_mode {
++   MTL_TRIANGLE_FILL_MODE_FILL = 0,
++   MTL_TRIANGLE_FILL_MODE_LINES = 1,
++};
++
+ enum mtl_visibility_result_mode {
+    MTL_VISIBILITY_RESULT_MODE_DISABLED = 0,
+    MTL_VISIBILITY_RESULT_MODE_BOOLEAN = 1,
+diff --git a/src/kosmickrisp/bridge/stubs/mtl_encoder.c b/src/kosmickrisp/bridge/stubs/mtl_encoder.c
+index 474f28ae..3393df3d 100644
+--- a/src/kosmickrisp/bridge/stubs/mtl_encoder.c
++++ b/src/kosmickrisp/bridge/stubs/mtl_encoder.c
+@@ -194,6 +194,12 @@ mtl_set_cull_mode(mtl_render_encoder *encoder, enum mtl_cull_mode mode)
+ {
+ }
+ 
++void
++mtl_set_triangle_fill_mode(mtl_render_encoder *encoder,
++                           enum mtl_triangle_fill_mode mode)
++{
++}
++
+ void
+ mtl_set_visibility_result_mode(mtl_render_encoder *encoder,
+                                enum mtl_visibility_result_mode mode,
+diff --git a/src/kosmickrisp/vulkan/kk_cmd_draw.c b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+index dc79dd45..573014be 100644
+--- a/src/kosmickrisp/vulkan/kk_cmd_draw.c
++++ b/src/kosmickrisp/vulkan/kk_cmd_draw.c
+@@ -1440,6 +1440,17 @@ kk_flush_dynamic_state(struct kk_cmd_buffer *cmd)
+       }
+    }
+ 
++   /* Metal only has filled and wireframe triangles. Point mode has no
++    * equivalent and is drawn as wireframe too, which is why the non-solid
++    * fill modes are a partial implementation. Emulated geometry and
++    * tessellation rasterize already expanded triangles, so the mode applies
++    * to the primitives the rasterizer sees, as Vulkan specifies. */
++   if (IS_DIRTY(RS_POLYGON_MODE)) {
++      mtl_set_triangle_fill_mode(enc, dyn->rs.polygon_mode == VK_POLYGON_MODE_FILL
++                                         ? MTL_TRIANGLE_FILL_MODE_FILL
++                                         : MTL_TRIANGLE_FILL_MODE_LINES);
++   }
++
+    /* We enable raster discard by setting scissor to size (0, 0) */
+    if (!(dyn->rs.rasterizer_discard_enable || gfx->is_cull_front_and_back) &&
+        (IS_DIRTY(VP_VIEWPORT_COUNT) || IS_DIRTY(VP_VIEWPORTS) ||
+diff --git a/src/kosmickrisp/vulkan/kk_physical_device.c b/src/kosmickrisp/vulkan/kk_physical_device.c
+index a6e4a1ca..c34b6e4c 100644
+--- a/src/kosmickrisp/vulkan/kk_physical_device.c
++++ b/src/kosmickrisp/vulkan/kk_physical_device.c
+@@ -235,6 +235,9 @@ kk_get_device_features(
+       .dualSrcBlend = true,
+       .fragmentStoresAndAtomics = true,
+       .fullDrawIndexUint32 = true,
++      /* Wireframe through Metal's triangle fill mode. Point mode draws as
++       * wireframe, see kk_flush_dynamic_state. */
++      .fillModeNonSolid = true,
+       .geometryShader = true,
+       .imageCubeArray = true,
+       .independentBlend = true,
